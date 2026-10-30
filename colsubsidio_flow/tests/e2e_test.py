@@ -94,13 +94,17 @@ VALIDACIONES = tuple(ruta for _clave, ruta, _nombre in v25.SERVICIOS)
 # hasta que el motor la deja lista.
 TOLERADOS_4XX = ("/campaigns/", "/request/offer/")
 
-# FAIL que ya son defectos reportados: (patron sobre el mensaje, referencia).
-# Quedan CONOCIDO y no tumban el veredicto. Quitar la fila cuando se corrija.
+# FAIL que ya son defectos reportados: (patron sobre el mensaje, referencia
+# [, ambientes]). Quedan CONOCIDO y no tumban el veredicto. Quitar la fila
+# cuando se corrija. Con ambientes solo cuenta ahi: lo que QA ya tiene y CERT
+# aun no (pendiente de despliegue); cuando deja de salir, el reporte lo avisa.
 CONOCIDOS = [
     (r"^Casilla \d+ tiene nombre accesible", "225427: casillas sin label ni aria-label (24/10)"),
     (r"^Si/No exponen cual esta elegida", "225427: Si/No sin aria-pressed ni radio (24/10)"),
     (r"el texto de la declaracion marca la casilla", "225427: el texto no marca la casilla (24/10)"),
     (r"Reglamento del producto' sin enlace", "234206: Reglamento del producto sin enlace"),
+    (r"grupoProducto(=| )None", "CERT aun sin el codigo de Consumo: el front no manda "
+     "grupoProducto (pendiente de despliegue)", ("cert",)),
 ]
 
 # Datos con que se llena un formulario: (patron sobre la etiqueta, dato). Los
@@ -116,6 +120,8 @@ CAMPOS = [
 AVANZAR = re.compile(r"^\s*(Continuar|Aceptar\b.*|Entendido)\s*$", re.I)
 NUNCA = re.compile(r"Abandonar|Volver|Ajustar|Salir|Cancelar", re.I)
 ESPERA_PANTALLA_S = 120     # el motor de decision tarda en dejar la oferta
+ESPERA_MOTOR_S = 300        # en CERT responde en segundos; en dev puede no responder
+REVISANDO = re.compile(r"Cargando|Estamos revisando", re.I)
 MAX_CLICS = 5
 DESHABILITADO_S = 15
 
@@ -128,6 +134,64 @@ JS_ETIQUETA = """e => {
   }
   return partes.filter(Boolean).join(' | ');
 }"""
+# La etiqueta visible de un campo, como la ve el usuario (para el inventario).
+JS_ETIQUETA_CAMPO = """e => {
+  const limpio = t => (t || '').replace(/[\\u200b\\s]+/g, ' ').trim();
+  const ids = e.getAttribute('aria-labelledby');
+  const l = ids && document.getElementById(ids.split(' ')[0]);
+  if (l && l.innerText) return limpio(l.innerText);
+  if (e.labels && e.labels.length) return limpio(e.labels[0].innerText);
+  if (e.getAttribute('aria-label')) return limpio(e.getAttribute('aria-label'));
+  const fc = e.closest('.MuiFormControl-root');
+  const lf = fc && fc.querySelector('label');
+  if (lf && lf.innerText) return limpio(lf.innerText);
+  for (let n = e, i = 0; n && i < 4; n = n.parentElement, i++) {
+    const p = n.previousElementSibling;
+    if (p && p.innerText) return limpio(p.innerText).slice(0, 120);
+  }
+  return e.name || e.id || '';
+}"""
+# Lo que muestra la pantalla, para comparar ambientes (comparar_ambientes.py).
+JS_INVENTARIO = """() => {
+  const etiqueta = %s;
+  const limpio = t => (t || '').replace(/[\\u200b\\s]+/g, ' ').trim();
+  const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const campos = [], radios = {};
+  for (const e of document.querySelectorAll('input, textarea, [role=combobox]')) {
+    if (e.matches('[type=hidden], [aria-hidden=true], .MuiSelect-nativeInput') || !vis(e)) continue;
+    if (e.type === 'radio') {
+      const g = radios[e.name || '?'] = radios[e.name || '?'] || [];
+      g.push(limpio((e.labels && e.labels[0] && e.labels[0].innerText) || e.value));
+      continue;
+    }
+    const lista = e.getAttribute('role') === 'combobox';
+    // casilla sin label (225427): el texto del contenedor mas cercano que tenga
+    let texto_casilla = (e.labels && e.labels[0] && e.labels[0].innerText) || '';
+    for (let n = e.parentElement, i = 0; !limpio(texto_casilla) && n && i < 4; n = n.parentElement, i++)
+      texto_casilla = n.innerText;
+    campos.push({etiqueta: lista || e.type !== 'checkbox' ? etiqueta(e)
+                   : limpio(texto_casilla || e.name).slice(0, 160),
+                 tipo: lista ? 'lista' : (e.type || e.tagName.toLowerCase()),
+                 nombre: e.name || (lista ? '' : e.id) || '',
+                 requerido: !!(e.required || e.getAttribute('aria-required') === 'true'),
+                 placeholder: e.placeholder || '', inputmode: e.inputMode || '',
+                 maxlength: e.maxLength > 0 ? e.maxLength : null});
+  }
+  for (const [nombre, ops] of Object.entries(radios))
+    campos.push({etiqueta: nombre, tipo: 'radio', nombre, opciones: ops});
+  const sino = {};
+  for (const b of document.querySelectorAll('button[data-name]'))
+    if (vis(b)) (sino[b.dataset.name] = sino[b.dataset.name] || []).push(limpio(b.innerText));
+  for (const [nombre, ops] of Object.entries(sino))
+    campos.push({etiqueta: nombre, tipo: 'si/no', nombre, opciones: ops});
+  const textos = sel => [...document.querySelectorAll(sel)].filter(vis)
+    .map(x => limpio(x.innerText)).filter(Boolean);
+  return {titulos: textos('h1, h2, h3, h4'), campos,
+          botones: [...new Set(textos('button, a[role=button]'))],
+          enlaces: [...document.querySelectorAll('a[href]')].filter(vis)
+            .map(a => ({texto: limpio(a.innerText), href: a.getAttribute('href')}))
+            .filter(a => a.texto)};
+}""" % JS_ETIQUETA_CAMPO
 # Campo controlado por React que no tomo el fill (feedback_react_selenium).
 JS_VALOR_NATIVO = """(e, v) => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v);
@@ -162,8 +226,9 @@ def pantalla_de(url, opciones):
     return limpia.rsplit("/", 1)[-1] if limpia.startswith(base) else None
 
 
-def conocido(mensaje):
-    return next((ref for patron, ref in CONOCIDOS if re.search(patron, mensaje)), None)
+def conocido(mensaje, ambiente=None):
+    return next((fila[1] for fila in CONOCIDOS
+                 if (len(fila) < 3 or ambiente in fila[2]) and re.search(fila[0], mensaje)), None)
 
 
 # -- lo capturado
@@ -254,7 +319,8 @@ def llenar_campos(page, usuario):
     for _vuelta in range(3):
         nuevos = 0
         for campo in page.locator("input:not([type=checkbox]):not([type=radio])"
-                                  ":not([type=hidden]), textarea").all():
+                                  ":not([type=hidden]):not([aria-hidden=true])"
+                                  ":not(.MuiSelect-nativeInput), textarea").all():
             try:
                 if not (campo.is_visible() and campo.is_editable()) or campo.input_value():
                     continue
@@ -322,6 +388,48 @@ def elegir_radios(page):
     return elegidos
 
 
+def elegir_listas(page, vistas=None):
+    """Selects de MUI sin elegir (canal preferido de informacion-personal):
+    la primera opcion que no sea el placeholder (que tambien viene como opcion).
+    En vistas deja {etiqueta: opciones} para el inventario."""
+    elegidas = []
+    for lista in page.locator("[role=combobox]").all():
+        try:
+            if not lista.is_visible() or not re.search(r"Selecciona", lista.inner_text()):
+                continue
+            etiqueta = lista.evaluate(JS_ETIQUETA_CAMPO)
+            lista.click(timeout=5000)
+            if vistas is not None:
+                page.locator("[role=option]").first.wait_for(timeout=5000)
+                vistas[etiqueta] = [corto(t.replace("​", ""), 80)
+                                    for t in page.locator("[role=option]").all_inner_texts()]
+            opcion = page.locator("[role=option]:not([aria-disabled=true])").filter(
+                has_not_text=re.compile(r"Selecciona")).first
+            opcion.wait_for(timeout=5000)
+            texto = opcion.inner_text().replace("​", "").strip()
+            opcion.click(timeout=5000)
+            page.wait_for_timeout(300)
+            elegidas.append("%s=%s" % (etiqueta, texto))
+        except Exception:
+            page.keyboard.press("Escape")
+    return elegidas
+
+
+def anotar_pantalla(driver, estado, pantalla):
+    """Inventario de lo que muestra la pantalla (titulos, campos, botones,
+    enlaces): un tramo nuevo cada vez que cambia (informacion-personal tiene
+    contacto y luego ingresos). Lo usa comparar_ambientes.py."""
+    try:
+        foto = driver.page.evaluate(JS_INVENTARIO)
+    except Exception:
+        return
+    tramos = estado.setdefault("pantallas", {}).setdefault(pantalla, [])
+    if tramos and tramos[-1]["vista"] == foto:
+        return
+    tramos.append({"ruta": hp.ruta(driver.page.url, estado["opciones"]), "vista": foto,
+                   "texto": corto(hp.texto_pantalla(driver), 2000)})
+
+
 def marcar_casillas(page):
     marcadas = 0
     for casilla in page.locator("input[type=checkbox]").all():
@@ -335,7 +443,7 @@ def marcar_casillas(page):
 
 
 # -- pantallas
-def completar(driver, obs, usuario, opciones, pantalla):
+def completar(driver, obs, usuario, opciones, pantalla, estado):
     """Llena lo que pida la pantalla y pulsa avanzar hasta que cambie de ruta.
     Una ruta puede tener varios tramos (las preguntas y luego los terminos):
     cada vez que cambia lo que se ve se vuelve a llenar. Devuelve "ruta",
@@ -352,7 +460,9 @@ def completar(driver, obs, usuario, opciones, pantalla):
         if boton is None:
             hp.esperar(driver, obs, 1)      # cargando (la oferta tarda)
             continue
+        anotar_pantalla(driver, estado, pantalla)
         llenos, sin_dato = llenar_campos(page, usuario)
+        llenos += elegir_listas(page, estado.setdefault("listas", {}))
         respondidas = responder_no(page)
         radios = elegir_radios(page)
         casillas = marcar_casillas(page)
@@ -437,13 +547,45 @@ def fin(driver, obs):
     log.info("Pantalla: %s" % corto(texto, 400))
 
 
+def en_vuelo(obs, metodo, fragmento):
+    """Status de los que salieron pero el observador aun no registra (un 500
+    cuyo cuerpo sigue llegando): None si todavia no hay respuesta."""
+    respondidos = {resp.request: resp.status for resp in getattr(obs.red, "cola_resp", [])}
+    return [respondidos.get(req) for req in list(getattr(obs.red, "pend_req", {}))
+            if fragmento in req.url and req.method == metodo]
+
+
+def esperar_motor(driver, obs):
+    """En la oferta, sin tocar nada, hasta que el motor responda (la oferta o
+    un mensaje, p. ej. Zona Gris = CASE_FOR_REVIEW), para que el observador
+    y final.png retraten el resultado y no el 'Estamos revisando'."""
+    fin = time.time() + ESPERA_MOTOR_S
+    while time.time() < fin and REVISANDO.search(hp.texto_pantalla(driver)):
+        hp.esperar(driver, obs, 1)
+    hp.esperar(driver, obs, 4)          # que pinte y el observador alcance
+    texto = hp.texto_pantalla(driver)
+    if REVISANDO.search(texto):
+        log.fail("El motor no respondio en %d s: la oferta sigue en '%s'"
+                 % (ESPERA_MOTOR_S, corto(texto, 120)))
+        return
+    socket = [st for s, st in frames(obs) if s == "OFFER_RESULT"]
+    log.info("Resultado del motor%s: %s" % (" (socket OFFER_RESULT %s)" % socket[-1]
+                                            if socket else "", corto(texto, 300)))
+
+
 def validar_pantalla(obs, pantalla):
     """Los servicios de la pantalla y su paso en el socket."""
     for metodo, fragmento, buenos in SERVICIOS.get(pantalla, ()):
         regs = [r for p in obs.pasos for r in p["requests"]
                 if fragmento in r["url"] and r["metodo"] == metodo]
         if not regs:
-            log.fail("No se llamo %s %s" % (metodo, fragmento))
+            pendientes = en_vuelo(obs, metodo, fragmento)
+            if not pendientes:
+                log.fail("No se llamo %s %s" % (metodo, fragmento))
+            else:
+                check(any(s in buenos for s in pendientes),
+                      "%s %s responde %s" % (metodo, fragmento, "/".join(map(str, buenos))),
+                      "%s (el cuerpo seguia llegando)" % pendientes)
             continue
         statuses = [r.get("status") or r.get("fallo") for r in regs]
         ultimo = regs[-1]
@@ -470,20 +612,31 @@ def url_check(opciones):
         2 if opciones.get("entrada") == "cupo" else 1)
 
 
-def caso_en_curso(usuario, opciones, estado):
-    """Antes de entrar: con un caso abierto el front hace retoma y no pasa
-    por validaciones ni politicas."""
+def caso_en_curso(usuario, opciones, estado, tras_validate=False):
+    """/request/check apenas inicia sesion: con un caso abierto el front hace
+    retoma y no pasa por validaciones ni politicas, y no se vuelve a llamar.
+    Sin caso (404) se llama otra vez tras /request/validate, que lo crea."""
     try:
         status, cuerpo = va._curl("POST", url_check(opciones),
                                   headers={"Authorization": va.token_ciam()},
                                   body={"tipo": v25.TIPO_FRONT[usuario.tipo],
-                                        "numero": usuario.numero})
+                                        "numero": usuario.numero},
+                                  timeout=45)    # en dev tarda ~17 s
     except Exception as e:
         log.warning("/request/check no respondio: %s" % e)
         return
     caso = cuerpo.get("consultarCaso") if isinstance(cuerpo, dict) else None
+    if tras_validate:
+        if status == 200 and caso:
+            estado["caso_check"] = caso
+            log.pass_("/request/check tras validate devuelve el caso %s (%s / %s)"
+                      % (caso.get("idCaso"), caso.get("estado"), caso.get("pasoPendiente")))
+        else:
+            log.fail("/request/check tras validate no devuelve el caso creado: %s %s"
+                     % (status, corto(str(cuerpo))))
+        return
     if status == 200 and caso:
-        estado["caso_previo"] = caso
+        estado["caso_previo"] = estado["caso_check"] = caso
         log.warning("Caso en curso %s (%s / %s): el front va a retomar en vez de pasar por "
                     "validaciones" % (caso.get("idCaso"), caso.get("estado"),
                                       caso.get("pasoPendiente")))
@@ -529,8 +682,9 @@ def validar_validaciones(driver, obs, usuario, opciones, desenlace, estado):
 def recorrer(driver, obs, usuario, opciones, estado):
     objetivo = meta(opciones)
     log.seccion("sesion")
-    caso_en_curso(usuario, opciones, estado)
-    desenlace = hp.llegar_a_politicas(driver, obs, usuario, opciones)
+    desenlace = hp.llegar_a_politicas(
+        driver, obs, usuario, opciones,
+        al_entrar=lambda: caso_en_curso(usuario, opciones, estado))
     if desenlace is None:
         log.fail("No se inicio sesion")
         return
@@ -558,29 +712,38 @@ def recorrer(driver, obs, usuario, opciones, estado):
                      % (objetivo, pantalla, " (retoma del caso en curso)"
                         if estado.get("retoma") == pantalla else ""))
         if mensaje_visible(driver):
+            anotar_pantalla(driver, estado, pantalla)
             log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
             return
         if de_largo:
             return
         seguir = pantalla != objetivo
         if pantalla == "politicas":
+            hp.esperar(driver, obs, 2)          # que carguen las politicas de Drupal
+            anotar_pantalla(driver, estado, pantalla)
             politicas(driver, obs, usuario, opciones, seguir)
             estado["revisados"].add("/request/validate")
         elif pantalla == "fin":
             fin(driver, obs)
         if not seguir:
             estado["cumplido"] = check(True, "Llega a %s" % objetivo)
+            if pantalla == "personalizacion-oferta":
+                esperar_motor(driver, obs)
+            anotar_pantalla(driver, estado, pantalla)
             return
         if pantalla == "politicas":
             cambio = esperar_cambio(driver, obs, opciones, pantalla,
                                     opciones.get("espera") or ESPERA_PANTALLA_S)
+            if not estado.get("caso_check") and id_caso(obs):
+                caso_en_curso(usuario, opciones, estado, tras_validate=True)
         elif pantalla == "biometria":
             cambio = biometria(driver, obs, usuario, opciones)
         else:
-            cambio = completar(driver, obs, usuario, opciones, pantalla)
+            cambio = completar(driver, obs, usuario, opciones, pantalla, estado)
         estado["revisados"].update(f for _m, f, _b in SERVICIOS.get(pantalla, ()))
         validar_pantalla(obs, pantalla)
         if cambio == "mensaje":
+            anotar_pantalla(driver, estado, pantalla)
             log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
             return
         if cambio != "ruta":
@@ -652,17 +815,36 @@ def validar_servicios(obs, estado):
         log.pass_("Ningun otro servicio con 5xx, CORS o sin respuesta, ni FAIL en el socket")
 
 
+def completar_listas(estado):
+    """Las opciones de cada lista (solo se ven al abrirla) en su campo."""
+    pantallas = estado.get("pantallas") or {}
+    for tramos in pantallas.values():
+        for tramo in tramos:
+            for campo in tramo["vista"]["campos"]:
+                if campo["tipo"] == "lista" and campo["etiqueta"] in estado.get("listas", {}):
+                    campo["opciones"] = estado["listas"][campo["etiqueta"]]
+    return pantallas
+
+
 def armar_validador(obs, usuario, opciones, estado):
     rep = log.actual()
-    lineas = []
+    ambiente = hp.ambiente_de(opciones)
+    lineas, usados = [], set()
     for linea in rep.lineas:
         linea = dict(linea)
-        ref = conocido(linea["mensaje"]) if linea["marca"] == "FAIL" else None
+        ref = conocido(linea["mensaje"], ambiente) if linea["marca"] == "FAIL" else None
         if ref:
             linea.update(marca="CONOCIDO", conocido=ref)
+            usados.add(ref)
         lineas.append(linea)
+    # lo pendiente de despliegue en este ambiente que ya no salio
+    for fila in CONOCIDOS:
+        if len(fila) > 2 and ambiente in fila[2] and fila[1] not in usados:
+            lineas.append({"marca": "INFO", "seccion": "conocidos", "ts": time.strftime(
+                "%Y-%m-%dT%H:%M:%S"), "mensaje": "Ya no salio en %s (si llego a esa pantalla, "
+                "quiza ya se desplego: quitar de CONOCIDOS): %s" % (ambiente, fila[1])})
     # las conocidas no cuentan como fallas del test
-    rep.fallas = [f for f in rep.fallas if not conocido(f)]
+    rep.fallas = [f for f in rep.fallas if not conocido(f, ambiente)]
     conteo = Counter(linea["marca"] for linea in lineas)
     if conteo["FAIL"] or not estado["cumplido"]:
         veredicto = "FALLA"
@@ -673,13 +855,14 @@ def armar_validador(obs, usuario, opciones, estado):
     obs.validador = {
         "test": "e2e", "documento": usuario.documento, "nota": usuario.nota,
         "producto": hp.producto(opciones), "base": hp.base_de(opciones),
+        "ambiente": ambiente, "back": url_check(opciones).split("/loans/")[0],
         "sesion": opciones.get("sesion") or "token", "hasta": meta(opciones),
         "llego_a": estado["camino"][-1] if estado["camino"] else None,
         "camino": estado["camino"], "caso": id_caso(obs),
         "caso_previo": (estado.get("caso_previo") or {}).get("idCaso"), "veredicto": veredicto,
         "conteo": dict(conteo), "duracion_s": round(rep.duracion()),
         "inicio": rep.lineas[0]["ts"] if rep.lineas else None, "fotos": fotos,
-        "lineas": lineas,
+        "lineas": lineas, "pantallas": completar_listas(estado),
     }
 
 
@@ -697,7 +880,7 @@ def imprimir_veredicto(v, directorio):
 
 
 def run(driver, usuario, opciones):
-    estado = {"camino": [], "cumplido": False, "revisados": set()}
+    estado = {"camino": [], "cumplido": False, "revisados": set(), "opciones": opciones}
     capturado = {}
 
     def pasos(obs):

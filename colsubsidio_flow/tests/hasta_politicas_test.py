@@ -47,6 +47,9 @@ AUTORES = "Santiago Correa"
 CATEGORIAS = ("REGRESSION",)
 DATA_PROVIDER = "hasta_politicas"
 BASE = "https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud"
+# --ambiente: qa = el front de dev (back de dev); cert = dev.colsubsidio.com,
+# que usa el back de CERT (platform-test-external). Ver comparar_ambientes.py.
+AMBIENTES = {"qa": BASE, "cert": "https://dev.colsubsidio.com/creditos/solicitud"}
 URL = BASE + "/consumo/libre-inversion/onboarding"
 MANEJA_HASTA_LOGIN = True
 
@@ -78,7 +81,13 @@ def url_inicial(_opciones):
 
 
 def base_de(opciones):
-    return (opciones.get("base") or BASE).rstrip("/")
+    return (opciones.get("base") or AMBIENTES[opciones.get("ambiente") or "qa"]).rstrip("/")
+
+
+def ambiente_de(opciones):
+    """qa, cert o el host del --base si no es ninguno de los dos."""
+    base = base_de(opciones)
+    return next((n for n, b in AMBIENTES.items() if b == base), urlsplit(base).netloc)
 
 
 def ruta(url, opciones):
@@ -233,10 +242,11 @@ def resumir_servicios(obs):
                 print("           %s" % cuerpo[:300])
 
 
-def llegar_a_politicas(driver, obs, usuario, opciones):
+def llegar_a_politicas(driver, obs, usuario, opciones, al_entrar=None):
     """Onboarding -> inicio de sesion -> validaciones -> politicas. Devuelve
     el desenlace ("politicas", "mensaje", "otra pantalla", "otro sitio",
-    "tiempo agotado") o None si no se inicio sesion."""
+    "tiempo agotado") o None si no se inicio sesion. al_entrar() corre
+    apenas inicia sesion (el e2e consulta ahi /request/check)."""
     driver.page.goto(prefijo(opciones) + "/onboarding", wait_until="domcontentloaded",
                      timeout=60000)
     esperar(driver, obs, 3)
@@ -249,6 +259,8 @@ def llegar_a_politicas(driver, obs, usuario, opciones):
         entro = iniciar_sesion_token(driver, usuario, opciones)
     if not entro:
         return None
+    if al_entrar:
+        al_entrar()
     desenlace, url = esperar_desenlace(driver, obs, opciones)
     if desenlace == "politicas":
         log.pass_("Llega a politicas sin tocar 'Continuar': %s" % ruta(url, opciones))

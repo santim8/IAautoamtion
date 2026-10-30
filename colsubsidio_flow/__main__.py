@@ -109,7 +109,7 @@ def cmd_correr(args):
         print("El data provider no tiene cedulas.")
         return 2
     opciones = {"hasta_login": args.hasta_login, "entrada": args.entrada, "slug": args.slug,
-                "base": args.base, "espera": args.espera, "sin_biometria": args.sin_biometria,
+                "base": args.base, "ambiente": args.ambiente, "espera": args.espera, "sin_biometria": args.sin_biometria,
                 "sesion": args.sesion, "conectar": args.conectar, "respuesta": args.respuesta,
                 "continuar": args.continuar, "directo": args.directo, "hasta": args.hasta,
                 "rapido": args.rapido, "dejar_abierto": args.dejar_abierto}
@@ -200,6 +200,9 @@ def main(argv=None):
         p.add_argument("--slug", default="libre-inversion",
                        help="consumo-225423/hasta-politicas: subproducto")
         p.add_argument("--base", help="consumo-225423/hasta-politicas: URL base del front")
+        p.add_argument("--ambiente", choices=("qa", "cert"),
+                       help="front donde corre: qa = cloudfront de dev (default), cert = "
+                            "dev.colsubsidio.com con el back de CERT. --base manda sobre esto")
         p.add_argument("--espera", type=int,
                        help="segundos de espera tras el login: que se asiente la pantalla "
                             "(consumo-225423, 40) o que llegue a politicas (hasta-politicas, 90)")
