@@ -119,7 +119,14 @@ Sin `--capturas` no se guarda ningún pantallazo.
 ### Contenido de Figma
 
 Los textos de Figma de cada pantalla viven en `colsubsidio_flow/data/contenido/`
-(hoy `mujeres.json`, leído el 10/11/2026, y su versión legible `mujeres.md`).
+(leídos el 10/11/2026, cada uno con su `.md` legible):
+- `mujeres.json`: el flujo completo (97 pantallas desktop y 97 mobile).
+- `libre-inversion.json`: su Onboarding propio y el resto heredado de Mujeres
+  (en Figma el flujo de Libre Inversión es una copia exacta del de Mujeres),
+  con las diferencias que el UI dejó en las notas.
+- `compra-de-cartera.json`: el flujo completo propio (118 pantallas desktop y
+  118 mobile), guardado como lo devuelve `leer_figma.js` (`registros`): una
+  lectura nueva se pega tal cual.
 El E2E de un producto que tenga ese archivo compara al cerrar cada pantalla
 que vio contra la de Figma que más se le parece: sección *contenido* del
 reporte (las diferencias son WARN) y `contenido.md` en la evidencia.

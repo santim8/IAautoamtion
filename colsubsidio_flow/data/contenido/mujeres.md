@@ -671,6 +671,7 @@ Encabezados en Figma: Resultado del motor · 230642 - [HU] Personalización de l
 - `fila` Comisión FGA
 - `fila` $13.328 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $5'000.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud
@@ -728,6 +729,7 @@ Encabezados en Figma: Personalización de la oferta · 230642 - [HU] Personaliza
 - `fila` Comisión FGA
 - `fila` $13.328 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $5'000.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud
@@ -754,6 +756,7 @@ Igual a 11.1:
 - **+** Ajustar valor y plazo
 - **+** `campo` 5'000.000 *(dato de ejemplo)*
 - **+** `ayuda` Mínimo $[0,5 SMMLV] - Máximo aprobado $5'000.000
+- **+** `boton` Ajustar valor y plazo
 - **+** `campo` Plazo para pagar (meses)
 - **+** `campo` 24 *(dato de ejemplo)*
 - **+** `ayuda` Mínimo [24] meses - Máximo [36] meses
@@ -823,6 +826,7 @@ Igual a 11.4:
 - `fila` Comisión FGA
 - `fila` $10.662 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $4'000.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud
@@ -839,12 +843,14 @@ Igual a 11.6:
 - **+** `fila` $280.534 *(dato de ejemplo)*
 - **+** `fila` $14.081 *(dato de ejemplo)*
 - **+** `fila` $13.328 *(dato de ejemplo)*
+- **+** `fila` $5'000.000 *(dato de ejemplo)*
 - **−** Actualizaste el valor y el plazo exitosamente.
 - **−** $4'000.000
 - **−** 30 meses
 - **−** $191.325
 - **−** $11.265
 - **−** $10.662
+- **−** $4'000.000
 
 > **Error al actualizar:** Si el recálculo falla, se conserva la última oferta válida y se informa con un mensaje en rojo. / Los mensajes emergentes duran 3 segundos en pantalla, igual que en Cupo.
 
@@ -857,12 +863,14 @@ Igual a 11.6:
 - ¡Felicidades [User name], este es el valor aprobado para tu solicitud!
 - Ajustar valor y plazo
 - `campo` Valor aprobado
+- Valor aprobado
 - Plazo
 - `campo` 4'500.000 *(dato de ejemplo)*
 - $4'000.000 *(dato de ejemplo)*
 - 30 meses *(dato de ejemplo)*
 - `campo` Restablecer
 - `ayuda` Mínimo $[0,5 SMMLV] - Máximo aprobado $5'000.000
+- `boton` Ajustar valor y plazo
 - `campo` Plazo para pagar (meses)
 - `campo` 36 *(dato de ejemplo)*
 - Crédito Mujeres
@@ -881,6 +889,7 @@ Igual a 11.6:
 - `fila` Comisión FGA
 - `fila` $10.662 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $4'000.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud
@@ -902,6 +911,7 @@ Igual a 11.6:
 - 36 meses *(dato de ejemplo)*
 - `campo` ¿Qué valor y plazo deseas usar?
 - `campo` $4'500.000, 36 meses *(dato de ejemplo)*
+- `boton` Ajustar valor y plazo
 - `ayuda` Valor aprobado $5'000.000, 24 meses
 - Crédito Mujeres
 - `alerta` Ya no tienes intentos para ajustar el valor y el plazo. Puedes seleccionar nuevamente el valor aprobado o alguna de las opciones que has calculado.
@@ -918,6 +928,7 @@ Igual a 11.6:
 - `fila` Comisión FGA
 - `fila` $11.995 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $4'500.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud
@@ -961,6 +972,7 @@ Igual a 11.9:
 - `fila` Comisión FGA
 - `fila` $13.328 *(dato de ejemplo)*
 - `fila` Valor a desembolsar
+- `fila` $5'000.000 *(dato de ejemplo)*
 - `fila` Modalidad
 - `fila` Libranza
 - `alerta` Antes del desembolso, validaremos nuevamente tu solicitud

@@ -149,22 +149,137 @@ def archivo(producto):
     return os.path.join(CARPETA, "%s.json" % producto)
 
 
+NOMBRES = {"mujeres": "Mujeres", "libre-inversion": "Libre Inversión",
+           "compra-de-cartera": "Compra de Cartera"}
+
+
+def leer(producto):
+    with open(archivo(producto), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def heredar(propio):
+    """Un producto con "base" (Libre Inversion hereda de Mujeres): las
+    pantallas de la base salvo las de las etapas que trae propias (por vista:
+    su Onboarding reemplaza todo el de la base), sus notas mas las de la base y
+    su tabla de textos detras de la de la base."""
+    base = leer(propio["base"])
+    corrimiento = len(base["textos"])
+
+    def mover(item):
+        item = dict(item, propia=True)
+        item["textos"] = [[t[0] + corrimiento, t[1] + corrimiento] if isinstance(t, list)
+                          else t + corrimiento for t in item["textos"]]
+        return item
+    propias = [mover(p) for p in propio.get("pantallas") or []]
+    tapadas = {(p["vista"], numero(p["nombre"])[0]) for p in propias}
+    datos = dict(base)
+    datos.update({k: v for k, v in propio.items() if k not in ("textos", "pantallas", "notas")})
+    datos["textos"] = base["textos"] + list(propio.get("textos") or [])
+    datos["pantallas"] = [p for p in base["pantallas"]
+                          if (p["vista"], numero(p["nombre"])[0]) not in tapadas] + propias
+    datos["notas"] = base["notas"] + [mover(n) for n in propio.get("notas") or []]
+    datos["datos_ejemplo"] = list(base.get("datos_ejemplo") or []) + list(propio.get("datos_ejemplo") or [])
+    datos["fuente_base"] = base["fuente"]
+    return datos
+
+
+VISTAS = {"D": "desktop", "M": "mobile", "Doc": "doc", "P": "pagina"}
+OMITIR = ("Bullets", "Punto", "Slider")         # marcadores del lienzo, no contenido
+PLANTILLAS = ("Title", "Description #1", "Description #2")
+
+
+def desde_registros(crudo):
+    """Un JSON con "registros" tal como los devuelve leer_figma.js (["F", id,
+    tipo, nombre, vista D/M/Doc/P, x, y, ancho, alto, "i:j,i,..."]) pasa al
+    formato de pantallas y notas: con numero es pantalla, sin numero es nota.
+    Se dejan por fuera los marcadores (Bullets, Punto, Slider), los
+    componentes (tipo C) y las plantillas Title/Description."""
+    textos = crudo["textos"]
+    pantallas_, notas = [], []
+    for r in crudo.get("registros") or []:
+        if r[0] != "F":
+            continue
+        _, id_, tipo, nombre, vista, x, y, ancho, alto, cadena = r
+        lista = []
+        for t in cadena.split(",") if cadena else []:
+            i, _, j = t.partition(":")
+            lista.append([int(i), int(j)] if j else int(i))
+        primeras = [textos[t[0] if isinstance(t, list) else t].split("\n")[0] for t in lista]
+        if nombre in OMITIR or tipo == "C" or (primeras and all(p in PLANTILLAS for p in primeras)):
+            continue
+        item = {"id": id_, "nombre": nombre, "vista": VISTAS.get(vista, vista),
+                "pos": [x, y, ancho, alto], "textos": lista}
+        (pantallas_ if numero(nombre)[0] != 999 else notas).append(item)
+    datos = {k: v for k, v in crudo.items() if k != "registros"}
+    datos.update(pantallas=pantallas_, notas=notas)
+    return datos
+
+
 def cargar(producto):
     """El contenido del producto, o None si no hay archivo para el."""
     if producto not in _CACHE:
-        ruta = archivo(producto)
-        if not os.path.exists(ruta):
+        if not os.path.exists(archivo(producto)):
             _CACHE[producto] = None
         else:
-            with open(ruta, encoding="utf-8") as f:
-                _CACHE[producto] = preparar(json.load(f))
+            crudo = leer(producto)
+            if crudo.get("registros"):
+                crudo = desde_registros(crudo)
+            _CACHE[producto] = preparar(heredar(crudo) if crudo.get("base") else crudo)
     return _CACHE[producto]
 
 
+def aplica(regla, item, unidad):
+    """Si un reemplazo toca esta unidad heredada."""
+    en = regla.get("en")
+    if en:
+        n = numero_texto(item["num"])
+        if not any(n.startswith(e) if e.endswith(".") else n == e for e in en):
+            return False
+    if "tipos" in regla and unidad["tipo"] not in regla["tipos"]:
+        return False
+    de = normal(regla["de"])
+    return de in unidad["texto"] if regla.get("parcial") else unidad["texto"] == de
+
+
+def reemplazar(datos, item, ejemplos):
+    """Los reemplazos del producto sobre las unidades que heredo. Una regla
+    con "agregar" suma ese texto a las pantallas de "en" (lo que el producto
+    muestra y la base no tiene)."""
+    for regla in datos.get("reemplazos") or []:
+        if regla.get("agregar"):
+            if aplica(dict(regla, de=""), item, {"texto": "", "tipo": None}):
+                n = normal(regla["agregar"])
+                item["unidades"].append({"texto": n, "tipo": regla.get("tipo"), "dato": False,
+                                         "lit": literal(n), "patron": patron(n),
+                                         "inferido": bool(regla.get("inferido")),
+                                         "origen": regla.get("fuente", "").split(" ")[0]})
+                regla.setdefault("_pantallas", []).append(
+                    "%s %s" % (item["vista"], numero_texto(item["num"])))
+            continue
+        for u in item["unidades"]:
+            if not aplica(regla, item, u):
+                continue
+            nuevo = normal(u["texto"].replace(normal(regla["de"]), normal(regla["a"]))
+                           if regla.get("parcial") else regla["a"])
+            u.update(texto=nuevo, dato=es_dato(nuevo, ejemplos), lit=literal(nuevo),
+                     patron=patron(nuevo), inferido=bool(regla.get("inferido")),
+                     origen=regla.get("fuente", "").split(" ")[0])
+            regla.setdefault("_pantallas", [])
+            nombre = "%s %s" % (item["vista"], item["nombre"].split(" ")[0])
+            if nombre not in regla["_pantallas"]:
+                regla["_pantallas"].append(nombre)
+
+
 def numero(nombre):
-    """'11.10 Oferta · ...' -> (11, 10); lo que no tiene numero va al final."""
-    m = re.match(r"^(\d+)\.(\d+)", nombre or "")
-    return (int(m.group(1)), int(m.group(2))) if m else (999, 0)
+    """'11.10 Oferta · ...' -> (11, 10), '4.0.1. Aceptacion' -> (4, 0, 1),
+    '3. Validacion' -> (3,); lo que no tiene numero va al final."""
+    m = re.match(r"^(\d+(?:\.\d+)*)\.?(?:\s|$)", nombre or "")
+    return tuple(int(x) for x in m.group(1).split(".")) if m else (999,)
+
+
+def numero_texto(num):
+    return ".".join(str(x) for x in num)
 
 
 def lineas_de(texto):
@@ -175,7 +290,7 @@ def lineas_de(texto):
     for linea in texto.split("\n"):
         previa = salida[-1].rstrip() if salida else ""
         if previa and linea.strip() and not re.search(r"[.:;?!»)]$", previa) \
-                and linea.strip()[0].islower():
+                and (linea.strip()[0].islower() or previa.endswith(",")):
             salida[-1] = previa + " " + linea.strip()
         else:
             salida.append(linea)
@@ -195,14 +310,21 @@ def preparar(datos):
             tipo = tipo_de(textos[j]) if j is not None else None
             for linea in lineas_de(textos[i]):
                 n = normal(linea)
-                if not n or n in vistas:
+                # el mismo texto con otro tipo cuenta aparte: "Valor aprobado"
+                # suelto (la oferta) y como etiqueta del campo del modal
+                if not n or (n, tipo) in vistas:
                     continue
-                vistas.add(n)
+                vistas.add((n, tipo))
                 unidades.append({"texto": n, "tipo": tipo, "dato": es_dato(n, ejemplos),
                                  "lit": literal(n), "patron": patron(n)})
         item["unidades"] = unidades
         item["num"] = numero(item["nombre"])
         item["etapa"] = item["num"][0] if item["num"][0] != 999 else None
+        if item["etapa"] is None and item in datos["pantallas"]:
+            raise ValueError("pantalla sin numero en %s: %s" % (datos.get("producto"), item["nombre"]))
+    for item in datos["pantallas"]:
+        if not item.get("propia"):
+            reemplazar(datos, item, ejemplos)
     datos["pantallas"].sort(key=lambda p: (p["vista"], p["num"]))
     return datos
 
@@ -306,7 +428,10 @@ def puntaje(pantalla, texto):
 
 
 def sobrantes(lineas, todas, ejemplos):
-    """Lo del front que no esta en ninguna pantalla de Figma de la vista."""
+    """Lo del front que no esta en ninguna pantalla de Figma de la vista. Un
+    pedazo de hasta 3 palabras que ya estan en Figma ("+ FGA", "aproximada")
+    es lo que queda al quitar un texto casi igual: no se cuenta."""
+    vocabulario = {p for u in todas for p in suelto(u["texto"]).split()}
     resto = []
     for linea in lineas:
         for u in todas:
@@ -322,15 +447,16 @@ def sobrantes(lineas, todas, ejemplos):
             while palabras and es_dato(palabras[-1].strip(".,:;"), ejemplos):
                 palabras.pop()
             p = " ".join(palabras).strip(" .,:;·•|-–—")
+            sueltas = suelto(p).split()
+            if len(sueltas) <= 3 and all(s in vocabulario for s in sueltas):
+                continue
             if len(p) > 1 and not IGNORAR.match(p) and not es_dato(p, ejemplos) and p not in resto:
                 resto.append(p)
     return resto
 
 
 def comparar_tramo(datos, ruta, indice, tramo, vista, todas):
-    etapas = etapas_de_ruta(datos, ruta)
-    candidatas = pantallas(datos, vista, etapas or None) if etapas else \
-        [p for p in pantallas(datos, vista) if p["etapa"]]
+    candidatas = pantallas(datos, vista, etapas_de_ruta(datos, ruta))
     lineas = pagina_de(tramo)
     # en una sola cadena: un texto que el front parte en dos lineas (un <br>)
     # sigue casando entero
@@ -359,12 +485,13 @@ def comparar_tramo(datos, ruta, indice, tramo, vista, todas):
             else:
                 parecido, front = (mas_parecido(u, lineas)
                                    if len(u["texto"].split()) >= MIN_PALABRAS_PARECIDO else (0.0, ""))
+                origen = {"inferido": True, "origen": u.get("origen")} if u.get("inferido") else {}
                 if parecido >= UMBRAL_PARECIDO:
-                    r["difieren"].append({"figma": u["texto"], "front": front, "tipo": u["tipo"],
-                                          "parecido": round(parecido, 2)})
+                    r["difieren"].append(dict({"figma": u["texto"], "front": front, "tipo": u["tipo"],
+                                               "parecido": round(parecido, 2)}, **origen))
                 else:
-                    r["faltan"].append({"figma": u["texto"], "tipo": u["tipo"]})
-    sobran = sobrantes(tramo.get("lineas") or [normal(tramo.get("texto"))], todas,
+                    r["faltan"].append(dict({"figma": u["texto"], "tipo": u["tipo"]}, **origen))
+    sobran = sobrantes([normal(x) for x in tramo.get("lineas") or [tramo.get("texto")]], todas,
                        datos["_ejemplos"])
     # lo que ya salio como la otra mitad de un "difiere" no se repite
     pares = [suelto(d["front"]) for d in r["difieren"]]
@@ -387,9 +514,17 @@ def comparar(datos, tramos_por_pantalla, vista="desktop"):
     todas = sorted(unicas.values(), key=lambda u: -len(u["texto"]))
     resultados = []
     for ruta, tramos in (tramos_por_pantalla or {}).items():
+        if not pantallas(datos, vista, etapas_de_ruta(datos, ruta)):
+            continue        # sin diseno en Figma para esa ruta (sin_figma lo cuenta)
         for i, tramo in enumerate(tramos):
             resultados.append(comparar_tramo(datos, ruta, i, tramo, vista, todas))
     return resultados
+
+
+def sin_figma(datos, tramos_por_pantalla, vista="desktop"):
+    """Las rutas que vio el E2E y que no tienen pantallas en Figma."""
+    return [ruta for ruta in (tramos_por_pantalla or {})
+            if not pantallas(datos, vista, etapas_de_ruta(datos, ruta))]
 
 
 def limpio(resultado):
@@ -403,8 +538,11 @@ def resumen(resultados):
 
 def avisos(r):
     """Las diferencias de un tramo, una por linea, para el reporte."""
-    salida = ["difiere: Figma «%s» / front «%s»" % (d["figma"], d["front"]) for d in r["difieren"]]
-    salida += ["falta: «%s»%s" % (f["figma"], " (%s)" % f["tipo"] if f["tipo"] else "")
+    def inferido(x):
+        return " [esperado inferido de la nota %s]" % x["origen"] if x.get("inferido") else ""
+    salida = ["difiere: Figma «%s» / front «%s»%s" % (d["figma"], d["front"], inferido(d))
+              for d in r["difieren"]]
+    salida += ["falta: «%s»%s%s" % (f["figma"], " (%s)" % f["tipo"] if f["tipo"] else "", inferido(f))
                for f in r["faltan"]]
     salida += ["sobra (no esta en Figma): «%s»" % corto(s, 200) for s in r["sobran"]]
     return salida
@@ -437,11 +575,16 @@ def md_resultados(resultados, datos, encabezado):
             filas += ["", "Todo igual (%d textos)." % len(r["iguales"])]
         if r["difieren"]:
             filas += ["", "| Figma | Front | parecido |", "|---|---|---|"]
-            filas += ["| %s | %s | %d %% |" % (celda(d["figma"]), celda(d["front"]), d["parecido"] * 100)
+            filas += ["| %s%s | %s | %d %% |" % (celda(d["figma"]), MARCA_INFERIDO if d.get("inferido") else "",
+                                                 celda(d["front"]), d["parecido"] * 100)
                       for d in r["difieren"]]
         if r["faltan"]:
-            filas += ["", "**Faltan:**"] + ["- %s%s" % (f["figma"], " `%s`" % f["tipo"] if f["tipo"] else "")
+            filas += ["", "**Faltan:**"] + ["- %s%s%s" % (f["figma"], " `%s`" % f["tipo"] if f["tipo"] else "",
+                                                       MARCA_INFERIDO if f.get("inferido") else "")
                                             for f in r["faltan"]]
+        if any(x.get("inferido") for x in r["difieren"] + r["faltan"]):
+            filas += ["", "*(inferido)*: el texto esperado no esta en Figma tal cual; sale de una nota "
+                          "del UI (ver los reemplazos del producto)."]
         if r["sobran"]:
             filas += ["", "**Sobran (no estan en Figma):**"] + ["- %s" % corto(s, 300) for s in r["sobran"]]
         if r["variables"]:
@@ -451,6 +594,10 @@ def md_resultados(resultados, datos, encabezado):
             filas += ["", "<details><summary>Iguales (%d)</summary>" % len(r["iguales"]), ""]
             filas += ["- %s" % t for t in r["iguales"]] + ["", "</details>"]
     return "\n".join(filas) + "\n"
+
+
+MARCA_INFERIDO = " *(inferido)*"
+ENCABEZADOS = ("Headings", "Titles", "Sección")    # titulos de columna del lienzo
 
 
 def celda(texto):
@@ -487,6 +634,9 @@ def validar(estado, opciones, directorio, producto):
     log.info("Textos de Figma (%s, %s, leido %s) contra %d pantalla(s) vistas: %s"
              % (datos["fuente"]["pagina"]["nombre"], vista, datos["fuente"]["leido"],
                 len(resultados), ruta))
+    faltantes = sin_figma(datos, estado["pantallas"], vista)
+    if faltantes:
+        log.info("Sin diseno en Figma para %s: no se comparan" % ", ".join(faltantes))
     for r in resultados:
         if r["parecido"] < PARECIDO_MINIMO:
             log.warning("%s: no se parece a ninguna pantalla de Figma de la etapa (%d %% de los "
@@ -513,7 +663,7 @@ def notas_de(datos):
     cada pantalla en el lienzo, y las que no son de ninguna (generales)."""
     por_pantalla, generales = {}, []
     for nota in datos["notas"]:
-        if nota["nombre"] in ("Headings", "Titles"):
+        if nota["nombre"] in ENCABEZADOS:
             continue
         nx, ny = nota["pos"][0], nota["pos"][1]
         debajo = [p for p in pantallas(datos, nota["vista"]) if p["pos"][1] < ny
@@ -530,7 +680,7 @@ def encabezados(datos, vista="desktop"):
     """{etapa: [textos de los Headings que estan sobre sus pantallas]}."""
     salida = {}
     for nota in datos["notas"]:
-        if nota["nombre"] not in ("Headings", "Titles") or nota["vista"] != vista:
+        if nota["nombre"] not in ENCABEZADOS or nota["vista"] != vista:
             continue
         nx, ny, nw = nota["pos"][0], nota["pos"][1], nota["pos"][2]
         abajo = [p for p in pantallas(datos, vista) if p["pos"][1] > ny
@@ -551,8 +701,8 @@ def linea_md(u):
 
 def nota_md(nota):
     textos = [u["texto"] for u in nota["unidades"]]
-    if not textos:
-        return []
+    if not textos:     # notas del UI que son solo un frame con nombre (revision del wireframe)
+        return ["> **Nota del UI:** %s" % nota["nombre"]] if len(nota["nombre"]) > 25 else []
     if nota["nombre"] == "Menu or Dropdown":
         return ["> **Opciones:** " + " / ".join(textos)]
     if len(textos) == 1:
@@ -568,8 +718,8 @@ def diferencias_vistas(datos):
         m = mobile.get(d["num"])
         if not m:
             continue
-        td = [u["texto"] for u in d["unidades"] if u["tipo"] not in ("encabezado", "pie")]
-        tm = [u["texto"] for u in m["unidades"] if u["tipo"] not in ("encabezado", "pie")]
+        td = [u["texto"] for u in d["unidades"] if u["tipo"] not in ("encabezado", "pie") and not u["dato"]]
+        tm = [u["texto"] for u in m["unidades"] if u["tipo"] not in ("encabezado", "pie") and not u["dato"]]
         solo_d = [t for t in td if t not in tm]
         solo_m = [t for t in tm if t not in td]
         cambios = []
@@ -584,11 +734,65 @@ def diferencias_vistas(datos):
     return salida
 
 
+def md_heredado(datos):
+    """El .md de un producto que hereda: sus pantallas propias, lo que cambia
+    frente a la base y que el resto es el de la base."""
+    fuente, base = datos["fuente"], datos["base"]
+    nombre = NOMBRES.get(datos["producto"], datos["producto"])
+    propias = [p for p in datos["pantallas"] if p.get("propia")]
+    filas = ["# Contenido de Figma: %s" % nombre, "",
+             "Generado por `python -m colsubsidio_flow.contenido md --producto %s` desde `%s.json`; "
+             "no editar a mano." % (datos["producto"], datos["producto"]), "",
+             "- Figma: [%s](%s) (pagina `%s`)%s" % (
+                 fuente["pagina"]["nombre"], fuente["figma"], fuente["pagina"]["id"],
+                 "; copia del flujo: \"%s\" (`%s`)" % (fuente["copia"]["nombre"], fuente["copia"]["id"])
+                 if fuente.get("copia") else ""),
+             "- Feature %s" % fuente["feature"],
+             "- Leido el %s. %s" % (fuente["leido"], fuente["como"]),
+             "- Hereda de [%s.md](%s.md): %d pantallas propias, %d heredadas, %d reemplazos."
+             % (base, base, len(propias), len(datos["pantallas"]) - len(propias),
+                len(datos.get("reemplazos") or [])), ""]
+    filas += ["## Lo que cambia frente a %s" % NOMBRES.get(base, base), "",
+              "| Texto de %s | En %s | Pantallas | Fuente |" % (NOMBRES.get(base, base), nombre),
+              "|---|---|---|---|"]
+    for regla in datos.get("reemplazos") or []:
+        filas.append("| %s | %s%s | %s | %s |" % (
+            celda(regla["de"]) if regla.get("de") else "*(no está)*",
+            celda(regla.get("a") or "+ " + regla["agregar"]), MARCA_INFERIDO if regla.get("inferido") else "",
+            ", ".join(regla.get("_pantallas") or ["ninguna"]), celda(regla.get("fuente", ""))))
+    filas += ["", "*(inferido)*: no lo dice Figma de %s tal cual; se dedujo de la fuente citada." % nombre, ""]
+    por_pantalla, _ = notas_de(datos)
+    base_datos = cargar(base)
+    for vista in ("desktop", "mobile"):
+        lista = [p for p in propias if p["vista"] == vista]
+        if not lista:
+            continue
+        filas += ["## Pantallas propias (%s)" % vista, ""]
+        for p in lista:
+            e = etapa(datos, p["etapa"])
+            filas += ["### %s (`%s`)%s" % (p["nombre"], p["id"], " · HU %s" % e["hu"] if e.get("hu") else ""), ""]
+            filas += [linea_md(u) for u in p["unidades"] if u["tipo"] not in SIN_COMPARAR] + [""]
+            par = next((b for b in pantallas(base_datos, vista) if b["num"] == p["num"]), None)
+            if par:
+                ahora = [u["texto"] for u in p["unidades"]]
+                antes = [u["texto"] for u in par["unidades"]]
+                difs = ["- solo en %s: %s" % (nombre, t) for t in ahora if t not in antes]
+                difs += ["- solo en %s: %s" % (NOMBRES.get(base, base), t) for t in antes if t not in ahora]
+                if difs:
+                    filas += ["Frente a %s %s:" % (NOMBRES.get(base, base), par["nombre"])] + difs + [""]
+            for nota in por_pantalla.get(p["id"], []):
+                if nota.get("propia"):
+                    filas += nota_md(nota) + [""]
+    return "\n".join(filas)
+
+
 def md_contenido(datos):
+    if datos.get("base"):
+        return md_heredado(datos)
     fuente = datos["fuente"]
     por_pantalla, generales = notas_de(datos)
     heads = encabezados(datos)
-    filas = ["# Contenido de Figma: %s" % datos["producto"].replace("-", " ").title(), "",
+    filas = ["# Contenido de Figma: %s" % NOMBRES.get(datos["producto"], datos["producto"]), "",
              "Generado por `python -m colsubsidio_flow.contenido md` desde `%s.json`; no editar a mano."
              % datos["producto"], "",
              "- Figma: [%s](%s) (archivo `%s`, pagina `%s`)" % (fuente["pagina"]["nombre"], fuente["figma"],
@@ -624,7 +828,7 @@ def md_contenido(datos):
                 mas = [u for u in us if u["texto"] not in antes]
                 menos = [t for t in antes if t not in ahora]
                 if len(mas) < len(us) and len(mas) + len(menos) <= max(3, len(us) // 2):
-                    filas += ["Igual a %s%s" % (previa["nombre"].split(" ")[0],
+                    filas += ["Igual a %s%s" % (numero_texto(previa["num"]),
                                                 ":" if mas or menos else ".")]
                     filas += ["- **+** %s" % linea_md(u)[2:] for u in mas]
                     filas += ["- **−** %s" % t for t in menos]
@@ -685,6 +889,9 @@ def cmd_comparar(args):
         print("%-70s parecido %3d%%  %s" % (titulo(r)[:70], r["parecido"] * 100,
                                            "igual" if limpio(r) else "%d difieren, %d faltan, %d sobran"
                                            % (len(r["difieren"]), len(r["faltan"]), len(r["sobran"]))))
+    faltantes = sin_figma(datos, v["pantallas"], vista)
+    if faltantes:
+        print("Sin diseno en Figma (no se comparan): %s" % ", ".join(faltantes))
     print("Total: %s" % ", ".join("%s %d" % kv for kv in resumen(resultados).items()))
     print("Reporte: %s" % ruta)
     return 0
