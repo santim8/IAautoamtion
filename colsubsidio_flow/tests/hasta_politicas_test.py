@@ -242,14 +242,18 @@ def resumir_servicios(obs):
                 print("           %s" % cuerpo[:300])
 
 
-def llegar_a_politicas(driver, obs, usuario, opciones, al_entrar=None):
+def llegar_a_politicas(driver, obs, usuario, opciones, al_entrar=None, en_onboarding=None):
     """Onboarding -> inicio de sesion -> validaciones -> politicas. Devuelve
     el desenlace ("politicas", "mensaje", "otra pantalla", "otro sitio",
-    "tiempo agotado") o None si no se inicio sesion. al_entrar() corre
-    apenas inicia sesion (el e2e consulta ahi /request/check)."""
+    "tiempo agotado") o None si no se inicio sesion. en_onboarding() corre
+    con el Onboarding cargado y antes de iniciar sesion (el e2e anota ahi sus
+    pasos); al_entrar() corre apenas inicia sesion (el e2e consulta ahi
+    /request/check)."""
     driver.page.goto(prefijo(opciones) + "/onboarding", wait_until="domcontentloaded",
                      timeout=60000)
     esperar(driver, obs, 3)
+    if en_onboarding:
+        en_onboarding()
     if opciones.get("sesion") == "clave":
         entro = iniciar_sesion_clave(driver, usuario, opciones)
     elif opciones.get("hasta_login"):

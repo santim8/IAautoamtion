@@ -116,6 +116,23 @@ pestaña Usuarios del panel), o de `COLS_CLAVE`, o se pide por consola.
 `--hasta-login` recorre hasta el formulario de login sin pedir clave.
 Sin `--capturas` no se guarda ningún pantallazo.
 
+### Contenido de Figma
+
+Los textos de Figma de cada pantalla viven en `colsubsidio_flow/data/contenido/`
+(hoy `mujeres.json`, leído el 10/11/2026, y su versión legible `mujeres.md`).
+El E2E de un producto que tenga ese archivo compara al cerrar cada pantalla
+que vio contra la de Figma que más se le parece: sección *contenido* del
+reporte (las diferencias son WARN) y `contenido.md` en la evidencia.
+
+```
+python -m colsubsidio_flow.contenido comparar                 # última corrida e2e de Mujeres
+python -m colsubsidio_flow.contenido comparar evidences/<corrida> --vista mobile
+python -m colsubsidio_flow.contenido md                       # regenera mujeres.md
+```
+
+Para volver a leer Figma: `colsubsidio_flow/data/contenido/leer_figma.js` con
+la MCP de Figma (instrucciones en el archivo).
+
 ## Notas de uso
 
 **Detener y generar reporte** no mata el proceso: le pide al observador que

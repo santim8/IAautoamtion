@@ -30,6 +30,12 @@ Que valida, por seccion del reporte:
                 status esperado y que Bizagi confirme su paso por el socket
   servicios     al cerrar: ningun servicio con 5xx, CORS o sin respuesta y
                 ningun stepStatus FAIL en el socket
+  contenido     al cerrar, si el producto tiene sus textos de Figma guardados
+                (data/contenido/<producto>.json, hoy Mujeres): cada pantalla
+                vista contra la de Figma que mas se le parece. Las diferencias
+                son WARN y el detalle queda en contenido.md (ver contenido.py)
+Antes de iniciar sesion recorre el Onboarding con Siguiente para anotar sus
+pasos (no pulsa Comenzar solicitud).
 Los FAIL que ya son defectos reportados (CONOCIDOS) quedan como CONOCIDO y no
 tumban el veredicto: PASA, PASA CON CONOCIDOS o FALLA.
 
@@ -52,8 +58,9 @@ from collections import Counter
 from urllib.parse import urlsplit
 
 from .. import _rutas  # noqa: F401
+from .. import contenido
 from ..core import reporte as log
-from ..pages import PoliciesPage
+from ..pages import OnboardingPage, PoliciesPage
 from . import hasta_politicas_test as hp
 from . import politicas_225427_test as p27
 from . import validaciones_225425_test as v25
@@ -124,6 +131,11 @@ ESPERA_MOTOR_S = 300        # en CERT responde en segundos; en dev puede no resp
 REVISANDO = re.compile(r"Cargando|Estamos revisando", re.I)
 MAX_CLICS = 5
 DESHABILITADO_S = 15
+RECARGAS = 2                # ante "¡Lo sentimos!" despues de politicas el QA recarga
+# Estados de Bizagi que ya no cuentan como caso en curso (no hace falta mirar admin).
+CERRADOS = re.compile(r"desistid|caducad|rechazad|cancelad|fallida", re.I)
+ESPERA_MODAL_S = 10         # el modal de aumento/reactivacion sale tras cargar Drupal
+CONTINUAR_SOLICITUD = re.compile(r"^\s*Continuar solicitud\s*$", re.I)
 
 JS_ETIQUETA = """e => {
   const partes = [e.getAttribute('aria-label'), e.placeholder, e.name, e.id];
@@ -192,6 +204,12 @@ JS_INVENTARIO = """() => {
             .map(a => ({texto: limpio(a.innerText), href: a.getAttribute('href')}))
             .filter(a => a.texto)};
 }""" % JS_ETIQUETA_CAMPO
+# Lo que ya traen los campos visibles (Tipo de solicitud, Modalidad, la
+# empresa si es una): no sale en el innerText y es contenido que se compara.
+JS_VALORES = """() => [...document.querySelectorAll('input, textarea')]
+  .filter(e => (e.offsetWidth || e.offsetHeight) && e.value && e.value.trim()
+          && !['hidden', 'password', 'checkbox', 'radio'].includes(e.type))
+  .map(e => e.value.trim())"""
 # Campo controlado por React que no tomo el fill (feedback_react_selenium).
 JS_VALOR_NATIVO = """(e, v) => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v);
@@ -257,6 +275,55 @@ def id_caso(obs):
     return None
 
 
+def tipo_solicitud(obs):
+    """tipoSolicitud que dejo ASCARD (1 originacion, 2 aumento, 3
+    reactivacion), o None si no se capturo."""
+    for paso in obs.pasos:
+        for r in paso["requests"]:
+            if "/card-validations" in r["url"]:
+                m = re.search(r'"tipoSolicitud"\s*:\s*"?(\d+)', r.get("response_body") or "")
+                if m:
+                    return int(m.group(1))
+    return None
+
+
+def afiliacion_sap(obs):
+    """tipoAfiliacion (D/I/P/F) que devolvio SAP en validaciones, o None."""
+    for paso in obs.pasos:
+        for r in paso["requests"]:
+            if "/affiliation-validations" in r["url"]:
+                m = re.search(r'"tipoAfiliacion"\s*:\s*"(\w+)"', r.get("response_body") or "")
+                if m:
+                    return m.group(1)
+    return None
+
+
+def suplir_check(driver, obs):
+    """--suplir-check: el middleware del front pone dos cookies con lo que
+    responde /request/check (onRequestInProgress), y en QA (5/11) esa ruta da
+    404 en HTML:
+      userAffiliationType (datosAdicionales.tipoAfiliacion): el workerType de
+        request-data; sin ella sale tipoAfiliacion "" y salario null -> 400
+      quotaUpdateVariant (noveltyType): el contenido de personalizacion-oferta;
+        sin ella la pagina no encuentra su Drupal y muestra "¡Lo sentimos!"
+    Se ponen a mano antes de Continuar en politicas, con lo de SAP y ASCARD.
+    Con ellas se pasa informacion-personal, pero la oferta sigue en "Estamos
+    revisando": solo llama decision-engine/start si arranca en REQUEST_DATA
+    (cookie currentStepOfRequestRecovery, del mismo /request/check), y ponerla
+    a mano no basto (5/11)."""
+    cookies = {"userAffiliationType": afiliacion_sap(obs),
+               "quotaUpdateVariant": tipo_solicitud(obs)}
+    for nombre, valor in cookies.items():
+        if valor is None:
+            log.warning("--suplir-check: validaciones no dejaron dato para %s; no se puso" % nombre)
+            continue
+        driver.page.evaluate("([n, v]) => { document.cookie = n + '=' + v + '; path=/'; }",
+                             [nombre, str(valor)])
+    log.warning("--suplir-check: cookies puestas a mano (%s); las pone el middleware con "
+                "/request/check, que en QA da 404" % ", ".join(
+                    "%s=%s" % c for c in cookies.items() if c[1] is not None))
+
+
 def corto(texto, n=160):
     return re.sub(r"\s+", " ", texto or "").strip()[:n]
 
@@ -267,6 +334,23 @@ def mensaje_visible(driver):
         return driver.page.locator(SELECTOR_MENSAJE).count() > 0
     except Exception:
         return False
+
+
+def cerrar_modal_novedad(driver, obs):
+    """Aumento y reactivacion de Cupo abren un modal encima de politicas
+    ("¡Hola ..., reactiva tu Cupo de Credito!") que tapa las casillas hasta
+    pulsar 'Continuar solicitud'. Solo se le espera si ASCARD dejo novedad."""
+    boton = driver.page.get_by_role("button", name=CONTINUAR_SOLICITUD).first
+    fin = time.time() + (ESPERA_MODAL_S if tipo_solicitud(obs) in (2, 3) else 0)
+    while not boton.is_visible() and time.time() < fin:
+        hp.esperar(driver, obs, 0.5)
+    if not boton.is_visible():
+        return
+    # el texto del modal: el primer contenedor del boton que tenga parrafos
+    log.info("Modal de novedad: %s" % corto(boton.locator("xpath=ancestor::div[.//p][1]").inner_text(), 300))
+    boton.click()
+    hp.esperar(driver, obs, 1)
+    check(not boton.is_visible(), "'Continuar solicitud' cierra el modal de novedad")
 
 
 def esperar_cambio(driver, obs, opciones, desde, segundos, texto_antes=None):
@@ -418,16 +502,41 @@ def elegir_listas(page, vistas=None):
 def anotar_pantalla(driver, estado, pantalla):
     """Inventario de lo que muestra la pantalla (titulos, campos, botones,
     enlaces): un tramo nuevo cada vez que cambia (informacion-personal tiene
-    contacto y luego ingresos). Lo usa comparar_ambientes.py."""
+    contacto y luego ingresos). Lo usan comparar_ambientes.py y contenido.py;
+    este ultimo, con las lineas completas y los valores de los campos."""
     try:
         foto = driver.page.evaluate(JS_INVENTARIO)
+        crudo = driver.page.inner_text("body")
+        valores = driver.page.evaluate(JS_VALORES)
     except Exception:
         return
     tramos = estado.setdefault("pantallas", {}).setdefault(pantalla, [])
     if tramos and tramos[-1]["vista"] == foto:
         return
+    lineas = list(dict.fromkeys(lin.strip() for lin in crudo.split("\n") if lin.strip()))
     tramos.append({"ruta": hp.ruta(driver.page.url, estado["opciones"]), "vista": foto,
-                   "texto": corto(hp.texto_pantalla(driver), 2000)})
+                   "texto": corto(crudo, 2000), "lineas": lineas[:600],
+                   "valores": list(dict.fromkeys(valores))[:60]})
+
+
+def recorrer_onboarding(driver, obs, estado):
+    """Los pasos del Onboarding con Siguiente, anotando cada uno (para
+    comparar su contenido); no pulsa Comenzar solicitud, el inicio de sesion
+    sigue igual."""
+    pagina = OnboardingPage(driver)
+    try:
+        pagina.wait_loaded(20)
+    except Exception:
+        log.warning("El Onboarding no cargo: no se anotan sus pasos")
+        return
+    for _ in range(4):
+        hp.esperar(driver, obs, 1)          # que pinte lo de Drupal
+        anotar_pantalla(driver, estado, "onboarding")
+        if pagina.is_last_step() or not driver.page.locator(
+                "button:visible", has_text=re.compile(r"^\s*Siguiente\s*$")).count():
+            break
+        pagina.click_next()
+    log.info("Onboarding: %d paso(s) anotados" % len(estado.get("pantallas", {}).get("onboarding", [])))
 
 
 def marcar_casillas(page):
@@ -495,8 +604,10 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
 
 def politicas(driver, obs, usuario, opciones, seguir):
     """Lo de politicas-225427 (o lo minimo con --rapido); con seguir pulsa
-    Continuar, que crea el caso."""
+    Continuar, que crea el caso. En Cupo, antes cierra el modal de novedad."""
     producto = "cupo" if "/cupo-de-credito/" in driver.page.url else "consumo"
+    if producto == "cupo":
+        cerrar_modal_novedad(driver, obs)
     if not opciones.get("rapido"):
         p27.probar_politicas(driver, obs, dict(opciones, continuar=seguir))
         return
@@ -625,6 +736,11 @@ def caso_en_curso(usuario, opciones, estado, tras_validate=False):
     except Exception as e:
         log.warning("/request/check no respondio: %s" % e)
         return
+    if status == 404 and not isinstance(cuerpo, dict):
+        # 404 en HTML: la ruta no existe en ese back (QA, 5/11), no es "sin caso"
+        log.warning("/request/check no esta disponible en %s (404 en HTML): no se sabe si hay "
+                    "caso en curso" % url_check(opciones).split("/loans/")[0])
+        return
     caso = cuerpo.get("consultarCaso") if isinstance(cuerpo, dict) else None
     if tras_validate:
         if status == 200 and caso:
@@ -644,6 +760,68 @@ def caso_en_curso(usuario, opciones, estado, tras_validate=False):
         log.pass_("Sin caso en curso (/request/check 404)")
     else:
         log.warning("/request/check respondio %s: %s" % (status, corto(str(cuerpo))))
+
+
+def prevalidar(usuario, opciones):
+    """Antes del E2E (pedido de Santiago, 5/11) la cedula tiene que poder
+    llegar; si no, se gasta la corrida y quedan casos creados:
+      - SAP, ASCARD y SIIF como los ve el front (usuarios.consultar)
+      - la SAP interna que corre Bizagi tras politicas: rechaza por ingresos
+        aunque el front pase (80057089 -> VALIDATION INVALID_REQUIREMENTS)
+      - ningun caso en curso en Bizagi: validate da 409 CASE_IN_PROGRESS y el
+        front se queda en politicas sin mensaje; /request/check no los ve
+        (52852731, caso en 'Activacion del producto')
+    Solo contra el back de QA (platform-test-*), el que miden estos servicios.
+    Devuelve los motivos por los que no sirve ([] = apta)."""
+    import bizagi_api
+    import usuarios
+    motivos = []
+    estado = usuarios.consultar(usuario.tipo, usuario.numero)
+    u = {"tipo": usuario.tipo, "numero": usuario.numero, "estado": estado}
+    v = usuarios.validaciones(u)
+    if usuarios.pasa(u):
+        log.pass_("Front: pasa SAP, ASCARD y SIIF (%s)" % usuarios.nota_corta(u))
+    else:
+        detalle = [usuarios.texto_validaciones(u) or "sin dato"]
+        if v.get("sap") is False:
+            detalle.append("SAP %s" % usuarios._motivo(estado.get("sap") or {}))
+        if v.get("ascard") is False:
+            detalle.append("ASCARD %s" % usuarios.novedad(u))
+        if estado.get("errores"):
+            detalle.append("sin respuesta de %s" % ", ".join(estado["errores"]))
+        motivos.append("validaciones del front: %s" % "; ".join(detalle))
+
+    status, cuerpo = va._curl(
+        "POST", va.BASE_INT + "/loans/eligibility/internal/v1/affiliation-validations",
+        headers={"x-api-key": va._secreto("api_key_card_validations")}, timeout=40,
+        body={"idCaso": "564789", "documento": {"tipo": v25.TIPO_FRONT[usuario.tipo],
+                                                 "numero": usuario.numero}})
+    res = cuerpo.get("resultadoValidacion") if isinstance(cuerpo, dict) else None
+    if status == 200 and isinstance(res, dict) and res.get("estado") == "OK":
+        log.pass_("SAP interna (la que corre Bizagi): OK")
+    else:
+        error = (res or {}).get("datosError") or {}
+        motivos.append("SAP interna (la que corre Bizagi): %s %s %s" % (
+            status, error.get("codigoErrorValidacion") or (res or {}).get("estado") or "",
+            error.get("descripcionErrorValidacion") or corto(str(cuerpo), 120)))
+
+    try:
+        bz = bizagi_api.Bizagi()
+        bz.asegurar()
+        abiertos = 0
+        for fila in bz.solicitudes(usuario.tipo, usuario.numero):
+            descripcion = fila.get("kpEstado.sDescripcion") or ""
+            if CERRADOS.search(descripcion) or not bz.casos_admin(fila["sNumeroCaso"]):
+                continue
+            abiertos += 1
+            motivos.append("caso %s en curso en Bizagi (%s, creado %s): validate daria 409 "
+                           "CASE_IN_PROGRESS" % (fila["sNumeroCaso"], descripcion,
+                                                 (fila.get("dFechaCreacion") or "")[:10]))
+        if not abiertos:
+            log.pass_("Sin casos en curso en Bizagi")
+    except Exception as e:
+        log.warning("No se pudo consultar Bizagi: %s" % str(e).strip().split("\n")[0])
+    return motivos
 
 
 def validar_validaciones(driver, obs, usuario, opciones, desenlace, estado):
@@ -679,12 +857,53 @@ def validar_validaciones(driver, obs, usuario, opciones, desenlace, estado):
     return False
 
 
+def recargar(driver, obs, opciones, pantalla, estado):
+    """Lo que hace el QA ante "¡Lo sentimos!" despues de politicas: recargar,
+    y el front retoma el caso. Deja en WARN el mensaje y lo que fallo de la
+    pantalla. False si ya no quedan recargas (o es politicas: alli no aplica)."""
+    hechas = estado.setdefault("recargas", Counter())
+    if pantalla == "politicas" or hechas[pantalla] >= RECARGAS:
+        return False
+    hechas[pantalla] += 1
+    anotar_pantalla(driver, estado, pantalla)
+    log.warning("Mensaje en %s: %s -- se recarga la pagina (%d/%d)"
+                % (pantalla, corto(hp.texto_pantalla(driver), 200), hechas[pantalla], RECARGAS))
+    for metodo, fragmento, buenos in SERVICIOS.get(pantalla, ()):
+        malos = [r for p in obs.pasos for r in p["requests"]
+                 if fragmento in r["url"] and r["metodo"] == metodo and r.get("status") not in buenos]
+        if malos:
+            log.warning("  %s %s respondio %s con %s" % (metodo, fragmento, malos[-1].get("status")
+                        or malos[-1].get("fallo"), corto(malos[-1].get("request_body"), 400)))
+    try:
+        driver.page.reload(wait_until="domcontentloaded", timeout=60000)
+    except Exception as e:
+        log.warning("La recarga no termino: %s" % str(e).strip().split("\n")[0])
+    hp.esperar(driver, obs, 5)
+    return True
+
+
 def recorrer(driver, obs, usuario, opciones, estado):
     objetivo = meta(opciones)
+    esperado = (usuario.esperado or {}).get("pantalla")
+    if opciones.get("sin_prevalidar"):
+        log.warning("--sin-prevalidar: no se reviso que la cedula cumpla antes del E2E")
+    elif esperado not in (None, "politicas"):
+        log.info("Sin prevalidacion: la cedula se espera rechazada en %s" % esperado)
+    elif "cloudfront.net" in hp.base_de(opciones):
+        log.warning("Sin prevalidacion: solo esta hecha para el back de QA (--ambiente cert)")
+    else:
+        log.seccion("prevalidacion")
+        motivos = prevalidar(usuario, opciones)
+        for motivo in motivos:
+            log.fail("La cedula no cumple: %s" % motivo)
+        if motivos:
+            log.info("No se corre el E2E con esta cedula (--sin-prevalidar para forzarlo)")
+            return
     log.seccion("sesion")
     desenlace = hp.llegar_a_politicas(
         driver, obs, usuario, opciones,
-        al_entrar=lambda: caso_en_curso(usuario, opciones, estado))
+        al_entrar=lambda: caso_en_curso(usuario, opciones, estado),
+        en_onboarding=lambda: recorrer_onboarding(driver, obs, estado))
     if desenlace is None:
         log.fail("No se inicio sesion")
         return
@@ -712,6 +931,9 @@ def recorrer(driver, obs, usuario, opciones, estado):
                      % (objetivo, pantalla, " (retoma del caso en curso)"
                         if estado.get("retoma") == pantalla else ""))
         if mensaje_visible(driver):
+            if not de_largo and recargar(driver, obs, opciones, pantalla, estado):
+                estado["camino"].pop()      # se mira de nuevo donde la deje la recarga
+                continue
             anotar_pantalla(driver, estado, pantalla)
             log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
             return
@@ -721,6 +943,8 @@ def recorrer(driver, obs, usuario, opciones, estado):
         if pantalla == "politicas":
             hp.esperar(driver, obs, 2)          # que carguen las politicas de Drupal
             anotar_pantalla(driver, estado, pantalla)
+            if seguir and opciones.get("suplir_check"):
+                suplir_check(driver, obs)
             politicas(driver, obs, usuario, opciones, seguir)
             estado["revisados"].add("/request/validate")
         elif pantalla == "fin":
@@ -740,6 +964,9 @@ def recorrer(driver, obs, usuario, opciones, estado):
             cambio = biometria(driver, obs, usuario, opciones)
         else:
             cambio = completar(driver, obs, usuario, opciones, pantalla, estado)
+        if cambio == "mensaje" and recargar(driver, obs, opciones, pantalla, estado):
+            estado["camino"].pop()
+            continue
         estado["revisados"].update(f for _m, f, _b in SERVICIOS.get(pantalla, ()))
         validar_pantalla(obs, pantalla)
         if cambio == "mensaje":
@@ -815,6 +1042,16 @@ def validar_servicios(obs, estado):
         log.pass_("Ningun otro servicio con 5xx, CORS o sin respuesta, ni FAIL en el socket")
 
 
+def comparar_contenido(obs, opciones, estado):
+    """Los textos de cada pantalla vista contra los de Figma del producto
+    (contenido.py); sin contenido guardado para el producto no hace nada."""
+    completar_listas(estado)
+    try:
+        estado["contenido"] = contenido.validar(estado, opciones, obs.dir, hp.producto(opciones))
+    except Exception as e:
+        log.warning("No se pudo comparar el contenido con Figma: %s" % str(e).strip().split("\n")[0])
+
+
 def completar_listas(estado):
     """Las opciones de cada lista (solo se ven al abrirla) en su campo."""
     pantallas = estado.get("pantallas") or {}
@@ -862,6 +1099,7 @@ def armar_validador(obs, usuario, opciones, estado):
         "caso_previo": (estado.get("caso_previo") or {}).get("idCaso"), "veredicto": veredicto,
         "conteo": dict(conteo), "duracion_s": round(rep.duracion()),
         "inicio": rep.lineas[0]["ts"] if rep.lineas else None, "fotos": fotos,
+        "dispositivo": opciones.get("dispositivo"), "contenido": estado.get("contenido"),
         "lineas": lineas, "pantallas": completar_listas(estado),
     }
 
@@ -876,6 +1114,11 @@ def imprimir_veredicto(v, directorio):
         if linea["marca"] in ("FAIL", "CONOCIDO"):
             print("  [%s] %s: %s%s" % (linea["marca"], linea["seccion"], linea["mensaje"],
                                        "  <- %s" % linea["conocido"] if linea.get("conocido") else ""))
+    c = v.get("contenido")
+    if c:
+        print("  Contenido vs Figma (%s): %d iguales, %d variables, %d difieren, %d faltan, "
+              "%d sobran -> %s" % (c["vista"], c["iguales"], c["variables"], c["difieren"],
+                                   c["faltan"], c["sobran"], c["reporte"]))
     print("  Reporte: %s" % os.path.join(directorio, "reporte.html"))
 
 
@@ -900,6 +1143,7 @@ def run(driver, usuario, opciones):
 
     def al_parar(obs):
         validar_servicios(obs, estado)
+        comparar_contenido(obs, opciones, estado)
         armar_validador(obs, usuario, opciones, estado)
 
     hp.capturar(driver, usuario, opciones, "e2e", pasos, al_parar)
