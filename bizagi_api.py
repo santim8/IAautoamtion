@@ -314,15 +314,44 @@ class Bizagi:
             llaves.append(llave)
         return [dict(zip(llaves, fila)) for fila in r.get("rows", [])]
 
-    def solicitudes(self, tipo_documento, numero):
+    def solicitudes(self, tipo_documento, numero, filas=100):
         """Solicitudes del documento en GCR_Solicitudes - Promotor, la mas
         reciente primero. El filtro de Bizagi es aproximado (LIKE), asi que
         se dejan solo las del numero exacto."""
         filas = self.buscar(CONSULTA_PROMOTOR, {
             "kpT_Identificacion": TIPO_DOCUMENTO[tipo_documento],
-            "sNumeroIdentificacion": numero})
+            "sNumeroIdentificacion": numero}, filas=filas)
         filas = [f for f in filas if str(f.get("sNumeroIdentificacion", "")).strip() == numero]
         return sorted(filas, key=lambda f: _fecha(f.get("dFechaCreacion")), reverse=True)
+
+    def casos_que_bloquean(self, tipo_documento, numero):
+        """Casos por los que validate da 409 CASE_IN_PROGRESS(_PROMOTER).
+
+        El back cuenta como abierto todo caso sin dFechaFinalizacion, aunque el
+        estado diga "caducada" y sus procesos ya hayan terminado (319542 de
+        1015418260 el 17/11, 321498 de 1000000001 el 23/11). Esos no salen en
+        Admin "Running", asi que no se pueden abortar. Se piden 1000 filas: con
+        100 faltaban las mas nuevas de una cedula con 192 casos. Abortar por
+        Admin o cancel-request si les pone fecha de fin."""
+        bloquean = []
+        for fila in self.solicitudes(tipo_documento, numero, filas=1000):
+            caso = fila["sNumeroCaso"]
+            estado = fila.get("kpEstado.sDescripcion") or "(sin estado)"
+            texto = estado.lower()
+            cerrado = any(p in texto for p in ("desistid", "caducad", "rechazad",
+                                               "cancelad", "fallid", "finaliz", "negad"))
+            en_admin = None
+            if not fila.get("dFechaFinalizacion"):
+                en_admin = bool(self.casos_admin(caso))
+                motivo = "en curso" if en_admin else \
+                    "sin fecha de finalizacion y fuera de Admin: no se puede abortar"
+            elif not cerrado and self.casos_admin(caso):
+                motivo = "en curso"
+            else:
+                continue
+            bloquean.append({"caso": caso, "estado": estado, "motivo": motivo,
+                             "creado": (fila.get("dFechaCreacion") or "")[:10]})
+        return bloquean
 
     def registro(self, id_caso):
         """La fila del caso en GCR_Solicitudes - Analista operativo (lo mismo

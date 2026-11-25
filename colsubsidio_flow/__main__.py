@@ -14,6 +14,10 @@
   python -m colsubsidio_flow e2e [--documento CC:123] [--slug mujeres|--entrada cupo]
                                 [--hasta politicas|informacion-personal|...|fin] [--rapido]
                                 [--dejar-abierto] [--lento 500]
+  python -m colsubsidio_flow diagnostico consumo|cupo --documento CC:123 [--nit N]
+                                     [--lote 123:NIT 456:NIT] [--archivo nits.csv]
+                                     (solo API: validate, check, Bizagi, request-data,
+                                      cancela; ver diagnostico.py)
 
 Sin --documento corre todas las cedulas del data provider del test (o del
 --grupo indicado), una tras otra, cada una con su navegador. La clave sale de
@@ -160,6 +164,10 @@ def cmd_correr(args):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["diagnostico"]:
+        from . import diagnostico           # solo API, sin navegador
+        return diagnostico.main(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m colsubsidio_flow",
                                  description="Tests UI de solicitud de credito (puerto de colsubsidioFramework)")
     sub = ap.add_subparsers(dest="comando", required=True)
