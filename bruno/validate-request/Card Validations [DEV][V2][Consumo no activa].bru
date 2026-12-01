@@ -1,7 +1,7 @@
 meta {
   name: Card Validations [DEV][V2][Consumo no activa]
   type: http
-  seq: 32
+  seq: 33
 }
 
 post {
@@ -33,7 +33,7 @@ assert {
 docs {
   HU 225425, hallazgo V7: ASCARD en Consumo rechaza la tarjeta no activa; la HU dice "No aplica para consumo".
   53072541 no tiene tarjeta en el ASCARD de dev (dataTarjeta vacia).
-
+  
   Medido el 26/10 en dev: VALIDATION_ERROR CARD_STATUS "Tarjeta multiservicios no activa".
   El assert pide estado OK (lo que dice la HU): mientras ASCARD rechace, falla.
   Estado del hallazgo: por confirmar con PO.

@@ -1,0 +1,54 @@
+meta {
+  name: 02 Validate (crea caso)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CUPO",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "tipoSolicitud": "{{tipoSolicitudCupo}}"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:post-response {
+  // Deja el idCaso en el environment para los pasos siguientes
+  const id = res.body && res.body.crearCaso && res.body.crearCaso.idCaso;
+  if (id) {
+    bru.setEnvVar("idCasoCupo", String(id));
+    console.log("idCasoCupo = " + id);
+  }
+}
+
+docs {
+  Crea el caso en Bizagi al pulsar Continuar en políticas. Guarda crearCaso.idCaso en {{idCasoCupo}}.
+  CREA UN CASO REAL: cancelarlo al terminar (08 Cancelar caso o bizagi_api.py).
+  Mientras siga abierto, la cédula recibe 409 CASE_IN_PROGRESS en Cupo y Consumo.
+  
+  - tipoSolicitud sale de ASCARD (02 ASCARD tarjeta lo deja en {{tipoSolicitudCupo}}).
+    Sin tipoSolicitud: 400 LRMGR0001 "tipoSolicitud no debe ser nulo" (ver Variantes).
+  - Con campaña, el front agrega lo de campanas[0]:
+    "informacionCampanas": {"gestionDocumental": "1", "fechaVigencia": "2026-12-31",
+    "monto": "2200000", "nombreProducto": "CUPO DE CREDITO"}
+  - Después Bizagi manda VALIDATION por el socket (OK o el código de la regla que falló).
+  Expected: 202 Accepted (crearCaso.idCaso).
+}

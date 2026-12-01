@@ -1,7 +1,7 @@
 meta {
   name: Validate Consumo[DEV][Politicas false]
   type: http
-  seq: 30
+  seq: 31
 }
 
 post {
@@ -41,7 +41,7 @@ script:pre-request {
     'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
     { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
   );
-
+  
   const { data: ciam } = await axios.post(
     'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
     {
@@ -66,19 +66,19 @@ script:pre-request {
       }
     }
   );
-
+  
   req.setHeader("authorization", ciam.access_token);
 }
 
 docs {
   HU 225427, hallazgo P6: validate de Consumo (ruta nueva, rama develop-consumer) con las politicas en false.
   El back solo revisa que los 3 booleanos de politicasConsumo no sean nulos, no que vengan en true.
-
+  
   Antes de correr: poner en documento.numero una cedula SIN caso que nadie este usando.
   Con 202 se crea un caso real en el Bizagi de dev (dev-procesosdigitales), que hoy no podemos cancelar,
   y la cedula queda bloqueada para Cupo y Consumo (409 CASE_IN_PROGRESS, hallazgo P8).
   Con el numero vacio el back responde 400 y no crea nada.
-
+  
   Esperado (HU): rechazo sin crear caso. Si responde 202, P6 queda reproducido y el assert falla.
   Va directo a dev (d2b80yrnend1dj); no usa baseUrl porque los environments apuntan a CERT.
 }

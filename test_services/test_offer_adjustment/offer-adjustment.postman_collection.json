@@ -1,0 +1,118 @@
+{
+  "info": {
+    "name": "Consumo offer-adjustment (QA)",
+    "_postman_id": "3c2f6a0e-8d1b-4b7e-9f42-7a1e5c0d2b61",
+    "description": "Ajuste de la oferta de Consumo en personalización de la oferta (HU 227147, tarea 227177): `POST /loans/req-mgr/external/v1/offer-adjustment` con `{idCaso, valor, plazo}`. Es lo que llama el modal \"Ajustar\" del front (`offerAdjustmentService.ts`). **CAMBIA EL CASO** si Bizagi lo acepta.\n\n**Orden:** 1 Retoma → 2 Oferta → 3 Ajustar oferta. La retoma guarda `idCaso`. La oferta guarda `montoAprobado` y `plazoAprobado` y, si no los pusiste a mano, propone `valor` = aprobado − 1.000.000 (mínimo 1.000.000) y `plazo` = aprobado + 12 (máximo 60).\n\n**Límites del front** (`buildAdjustmentLimits`): el valor va del mínimo del simulador (`parametrosCalculo.valorMinimo`) al monto aprobado (solo se puede bajar). El plazo va del aprobado al máximo del simulador (solo se puede subir).\n\n**Auth:** header `Authorization` con un token CIAM en `tokenCiam`. Para sacarlo desde la raíz del repo: `python -c \"import validaciones_api as v; print(v.token_ciam())\"`. Dura unos 60 min.\n\n**Respuestas:**\n- 200: `ajusteOferta.intentosPermitidos`, `intentosEjecutados` y `resultadosAjustes[]` (`id`, `valorSolicitado`, `valorConFga`, `cuota`, `plazo`, `seguros`, `comisionFga`, `fgaDiferido`, `valorADesembolsar`, `tasaNMV`, `tasaEA`). El `id` del resultado elegido va como `producto.idAjusteOferta` en offer-config.\n- 500 LRM0001 \"No se encontro la actividad para procesar la informacion\" (ACTIVITY_NOT_FOUND, LRMGR00013): Bizagi no tiene `M_InfoSolicitudAfiliado.idWorkItemRecalculo`. **Es lo que pasa en QA desde el 27/11 (H15)**, por ejemplo con el caso 335027.\n- 422 LRMGR0023: se acabaron los intentos (`limiteReintentos` del `sJsonSolicitud`). Ojo: Bizagi ya trae un recálculo vacío (`idRecalculo` 1), así que la oferta dice 1 de 3 usados desde el principio.\n- 404 \"Not found active case\": el caso no está activo. 400: `valor` o `plazo` nulos.\n\nPara correr todo el flujo hasta offer-config por API: `python consumo_hasta_offer_config.py CC:N`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://platform-test-external.colsubsidio.com" },
+    { "key": "tokenCiam", "value": "" },
+    { "key": "tipoDocumento", "value": "CO1C" },
+    { "key": "numeroDocumento", "value": "1020766803" },
+    { "key": "idProducto", "value": "1" },
+    { "key": "idCaso", "value": "" },
+    { "key": "montoAprobado", "value": "" },
+    { "key": "plazoAprobado", "value": "" },
+    { "key": "valor", "value": "" },
+    { "key": "plazo", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Retoma (request/check)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con caso', () => pm.response.to.have.status(200));",
+              "const c = (pm.response.json() || {}).consultarCaso || {};",
+              "if (c.idCaso) pm.collectionVariables.set('idCaso', String(c.idCaso));",
+              "pm.test('el caso está en OFFER_CONFIG_RESULT (con oferta)', () => pm.expect(c.pasoPendiente).to.eql('OFFER_CONFIG_RESULT'));",
+              "console.log('idCaso', c.idCaso, 'pasoPendiente', c.pasoPendiente);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "{{tokenCiam}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tipo\": \"{{tipoDocumento}}\",\n  \"numero\": \"{{numeroDocumento}}\",\n  \"idProducto\": \"{{idProducto}}\"\n}"
+        },
+        "url": "{{baseUrl}}/loans/req-mgr/external/v1/product/1/request/check",
+        "description": "Busca el caso activo del documento y guarda `idCaso`. Con oferta, `pasoPendiente` es `OFFER_CONFIG_RESULT`. 404 = sin caso activo. Mujeres y Compra de Cartera usan el `idProducto` del validate (72 o 2)."
+      }
+    },
+    {
+      "name": "2. Oferta (loan-offer)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con oferta', () => pm.response.to.have.status(200));",
+              "const o = (pm.response.json() || {}).obtenerOfertaCredito || {};",
+              "const op = (o.opcionesPago || [])[0] || {};",
+              "pm.collectionVariables.set('montoAprobado', String(o.montoAprobado ?? ''));",
+              "pm.collectionVariables.set('plazoAprobado', String(op.cantidadCuotas ?? ''));",
+              "if (!pm.collectionVariables.get('valor') && o.montoAprobado) pm.collectionVariables.set('valor', String(Math.max(1000000, o.montoAprobado - 1000000)));",
+              "if (!pm.collectionVariables.get('plazo') && op.cantidadCuotas) pm.collectionVariables.set('plazo', String(Math.min(60, op.cantidadCuotas + 12)));",
+              "const a = o.ajustarCupo || {};",
+              "console.log('aprobado', o.montoAprobado, 'cuotas', op.cantidadCuotas, 'intentos', a.intentosEjecutados + '/' + a.intentosPermitidos);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "{{tokenCiam}}" } ],
+        "url": "{{baseUrl}}/loans/loan-offer/external/v1/product/1/request/offer/{{idCaso}}",
+        "description": "Oferta del motor. Mientras no hay oferta, el gateway responde 404 con una página HTML. `ajustarCupo` trae los intentos permitidos, los ejecutados y los resultados de ajustes anteriores."
+      }
+    },
+    {
+      "name": "3. Ajustar oferta (offer-adjustment)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json() || {};",
+              "if (pm.response.code === 200) {",
+              "  const r = (body.ajusteOferta || {}).resultadosAjustes || [];",
+              "  pm.test('trae resultados de ajuste', () => pm.expect(r.length).to.be.above(0));",
+              "  console.log('resultados', JSON.stringify(r));",
+              "} else {",
+              "  const e = (body.errores || [])[0] || {};",
+              "  console.log(pm.response.code, e.codigoError, e.detalle);",
+              "  if ((e.detalle || '').includes('No se encontro la actividad')) console.log('H15: Bizagi no tiene idWorkItemRecalculo en el caso.');",
+              "}",
+              "pm.test('200 (ajuste aplicado)', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "{{tokenCiam}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idCaso\": \"{{idCaso}}\",\n  \"valor\": {{valor}},\n  \"plazo\": {{plazo}}\n}"
+        },
+        "url": "{{baseUrl}}/loans/req-mgr/external/v1/offer-adjustment",
+        "description": "Body del front (`OfferAdjustmentRequestTypes`): `idCaso` como texto y `valor` y `plazo` como números. Si Bizagi lo acepta, consume un intento. En QA el 27/11 da 500 LRM0001 \"No se encontro la actividad para procesar la informacion\" (H15)."
+      }
+    }
+  ]
+}

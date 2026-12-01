@@ -1,0 +1,47 @@
+meta {
+  name: 03 SIIF obligaciones interno
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlInterna}}/loans/eligibility/internal/v1/product-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "idCaso": "564789",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SIIF interno v1 (la v2 da 500 "404 NOT_FOUND" en QA, 23/11). Reglas y cédulas: ver
+  01 Validaciones > 03 SIIF obligaciones. El Swagger dice que sin idCaso responde 400, pero en
+  DEV respondió 200 sin idCaso (28/10).
+  Expected: 200.
+}

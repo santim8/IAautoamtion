@@ -175,6 +175,23 @@ def token_apigee():
         return _token_apigee["valor"]
 
 
+def tasas_producto(id_producto="1"):
+    """Servicio de tasas por tipo de producto de Apigee, el que consulta Bizagi en
+    "Tasas por Empleador" (Consultar Tasas Empleador). "numero" va literal en la ruta.
+    Devuelve (ok, status, texto). Si falla, Bizagi termina Tasas en "Fin por
+    reintentos" y, desde el 27/11 17:33, cierra el caso de Consumo en "Fin - Fallas
+    en los servicios" (caso 335050)."""
+    try:
+        status, cuerpo = _curl(
+            "GET", BASE_APIGEE + "/api/v2/credito/obligaciones/tasas/numero/productos/%s" % id_producto,
+            headers={"Authorization": "Bearer %s" % token_apigee(), "accept": "application/json"},
+            timeout=60)
+    except Exception as e:  # noqa: BLE001
+        return False, None, "sin respuesta: %s" % e
+    texto = cuerpo if isinstance(cuerpo, str) else json.dumps(cuerpo, ensure_ascii=False)
+    return status == 200, status, texto[:300]
+
+
 _lock_ciam = threading.Lock()
 _token_ciam = {"valor": None, "vence": 0.0}
 

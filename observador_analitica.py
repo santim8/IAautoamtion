@@ -88,12 +88,17 @@ MONITOR_JS = r"""
   window.__dlMonitorInstalled = true;
 
   // Clonado JSON-safe: structuredClone conserva ciclos que luego revientan al
-  // serializar. Se corta el ciclo y se descartan funciones.
+  // serializar. Se corta el ciclo y se descartan funciones. gtm.element (el
+  // clic de GTM) es un nodo del DOM con __reactFiber$/__reactProps$: recorrerlo
+  // congelo Politicas en el E2E del 27/11. Los nodos quedan como su nombre.
   var clone = function (value) {
     var seen = new WeakSet();
     try {
       return JSON.parse(JSON.stringify(value, function (key, val) {
         if (typeof val === 'function') { return undefined; }
+        if (typeof key === 'string' && key.indexOf('__react') === 0) { return undefined; }
+        if (typeof Node !== 'undefined' && val instanceof Node) { return '[' + val.nodeName + ']'; }
+        if (typeof Window !== 'undefined' && val instanceof Window) { return '[Window]'; }
         if (typeof val === 'object' && val !== null) {
           if (seen.has(val)) { return '[Circular]'; }
           seen.add(val);

@@ -1,0 +1,38 @@
+meta {
+  name: 03 Simulador (quota-simulation)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/quota-simulation
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": {{idCasoConsumo}},
+    "valorSolicitado": 3000000,
+    "nitEmpresa": "8001162172",
+    "plazoSolicitado": 24
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  "Calcular crédito" del simulador de información personal. Ejecuta el workitem de Bizagi del caso
+  (busca el caso con ST11) y responde {valorDeuda, cuota, tasaNMV}. No trae seguros por separado.
+  - idCaso va como número (así lo manda el front).
+  - nitEmpresa: el de la empresa elegida (empresa_destino_* del front; de SAP, empleadores[]).
+  - Solo sirve cuando Bizagi ya pasó sus validaciones del caso.
+  QA 19-23/11: 500 (hallazgo CON-01: el front pinta $NaN). Body del front (23/11, caso 330573).
+  Expected: 200.
+}

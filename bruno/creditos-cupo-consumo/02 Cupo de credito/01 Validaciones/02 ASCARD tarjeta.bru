@@ -1,0 +1,52 @@
+meta {
+  name: 02 ASCARD tarjeta
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v2/card-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "grupoProducto": "CUPO"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+  
+  // tipoSolicitud para el validate: 1 originacion, 2 aumento, 3 reactivacion
+  const ts = (res.body && res.body.resultadoValidacion || {}).tipoSolicitud;
+  if (ts) {
+    bru.setEnvVar("tipoSolicitudCupo", String(ts));
+    console.log("tipoSolicitudCupo = " + ts);
+  }
+}
+
+docs {
+  ASCARD-TMS-CUPO (externo v2). Además de validar la tarjeta, da el tipoSolicitud que el front
+  manda en el validate: 1 originación, 2 aumento, 3 reactivación (lo deja en {{tipoSolicitudCupo}}).
+  Estados de ASCARD y subproductos 01/02/03: ver memoria del Feature 188665.
+  Si ASCARD está caído responde 500 PETT0002 (Apigee v5 503): es caída, no dato.
+  Expected: 200.
+}

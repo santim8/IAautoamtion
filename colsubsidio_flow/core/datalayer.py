@@ -24,11 +24,17 @@ MONITOR_JS = r"""
   if (window.__dlMonitorInstalled) { return; }
   window.__dlMonitorInstalled = true;
 
+  // gtm.element (el clic de GTM) es un nodo del DOM y React le cuelga
+  // __reactFiber$/__reactProps$: serializarlo recorre la app entera y congela
+  // la pagina. Los nodos quedan como su nombre.
   var clone = function (value) {
     var seen = new WeakSet();
     try {
       return JSON.parse(JSON.stringify(value, function (key, val) {
         if (typeof val === 'function') { return undefined; }
+        if (typeof key === 'string' && key.indexOf('__react') === 0) { return undefined; }
+        if (typeof Node !== 'undefined' && val instanceof Node) { return '[' + val.nodeName + ']'; }
+        if (typeof Window !== 'undefined' && val instanceof Window) { return '[Window]'; }
         if (typeof val === 'object' && val !== null) {
           if (seen.has(val)) { return '[Circular]'; }
           seen.add(val);
@@ -99,10 +105,14 @@ def install(driver):
         print("DataLayerMonitor: no se pudo instalar en el documento actual: %s" % e)
 
 
-def get_events(driver):
-    """Lista de {timestamp, url, route_event, payload}."""
+def get_events(driver, timeout_ms=10000):
+    """Lista de {timestamp, url, route_event, payload}.
+
+    Con wait_for_function y no evaluate: evaluate no tiene timeout y una
+    pagina congelada dejaba la prueba colgada para siempre (E2E del 27/11)."""
     try:
-        return driver.page.evaluate(_LEER_JS) or []
+        handle = driver.page.wait_for_function(_LEER_JS, timeout=timeout_ms, polling=200)
+        return handle.json_value() or []
     except Exception:
         # La pagina puede estar navegando justo en ese instante.
         return []

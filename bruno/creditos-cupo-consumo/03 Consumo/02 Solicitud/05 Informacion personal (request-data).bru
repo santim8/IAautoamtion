@@ -1,0 +1,67 @@
+meta {
+  name: 05 Informacion personal (request-data)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/request-data
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoConsumo}}",
+    "idProducto": "{{idProductoConsumo}}",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "tipoAfiliacion": "D",
+    "datosPersona": {
+      "contacto": {
+        "correo": "test@example.com",
+        "telefono": "3001234567",
+        "canalNotificaciones": "mensaje_texto"
+      },
+      "datosFinancieros": {
+        "salario": "3000000",
+        "preguntaIngresosAdicionales": false,
+        "otrosIngresosLaborales": "3000000"
+      }
+    },
+    "datosSolicitudConsumo": {
+      "empresa": "900100004",
+      "destinoCredito": "vivienda",
+      "valorSolicitado": 3000000,
+      "plazoSolicitado": 36,
+      "aceptacionPreCalculo": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  Contacto, ingresos y lo del simulador sobre el caso {{idCasoConsumo}}. Bizagi confirma
+  REQUEST_DATA por el socket. CAMBIA EL CASO.
+  - tipoAfiliacion D/I/P/F. Dependiente: salario + otrosIngresosLaborales. Independiente (I): sin
+    otrosIngresosLaborales, con actividadPrincipalIndependiente y origenEspecificoIndependiente
+    (ej. rentas_capital / arriendo_inmuebles), y sin empresa en datosSolicitudConsumo.
+  - datosSolicitudConsumo.empresa: NIT de la empresa del afiliado (el 900100004 es del mock).
+  - Compra de Cartera (idProducto 2): sin destinoCredito y con
+    "obligaciones": [{"identificacionEntidad": "9", "saldoActualCredito": 5000000,
+    "esCreditoLibranza": false, "motivoInicialCredito": "vivienda"}]
+    (identificacionEntidad = id de 04 Entidades compra de cartera).
+  - Con oferta en firme el front se salta los ingresos.
+  Antes de que Bizagi pase sus validaciones responde 500 LRM0001 "No se encontro la actividad para
+  procesar la informacion".
+  Expected: 202.
+}

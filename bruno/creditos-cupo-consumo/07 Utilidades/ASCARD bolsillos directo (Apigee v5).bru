@@ -1,0 +1,26 @@
+meta {
+  name: ASCARD bolsillos directo (Apigee v5)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{apigeeUrl}}/api/v5/credito/bolsillos/tarjetas
+  body: none
+  auth: none
+}
+
+params:query {
+  tipoId: 01
+  numId: {{cedulaCupo}}
+}
+
+headers {
+  accept: application/json
+  authorization: Bearer {{apigeeToken}}
+}
+
+docs {
+  Bolsillos y tarjetas de ASCARD directo en Apigee (lo que consume card-validations por dentro).
+  Sirve para distinguir una caída de ASCARD (503 aquí) de un dato malo. tipoId 01 = CC.
+}

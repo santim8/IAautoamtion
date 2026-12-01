@@ -117,7 +117,8 @@ def run(driver, usuario, opciones):
      .enter_identification(usuario.numero)
      .enter_password(usuario.clave)
      .click_submit())
-    if not login.get_user_token_cookie(45):
+    token = login.get_user_token_cookie(45)
+    if not token:
         return
     login.validate_user_token(usuario.tipo, usuario.numero)
     TermsAndConditionsPage(driver).close_gigya_dialog_if_present()
@@ -148,6 +149,17 @@ def run(driver, usuario, opciones):
         check("subproductSlug" not in cookies, "Cupo sigue sin subproductSlug",
               "valor=%r" % cookies.get("subproductSlug"))
     check(not PATRON_404.search(texto), "Pantalla final no es 404", final)
+    # Sin token el middleware devuelve al Onboarding, que tambien esta dentro de
+    # /consumo/<slug>/: por eso se mira aparte. Con caso de promotor va a
+    # /login?requestState=... y borra userToken a proposito.
+    if "requestState=" in final:
+        log.info("Caso de promotor: el middleware cierra la sesion (borra userToken)")
+    else:
+        check(not final.split("?")[0].endswith(("/onboarding", "/login")),
+              "La sesion se conserva: no vuelve al Onboarding ni al login", final)
+        final_token = cookies.get("userToken")
+        check(final_token == token, "Cookie userToken conservada (mismo JWT) en la pantalla final",
+              "mismo JWT" if final_token == token else ("cambio de JWT" if final_token else "no esta"))
 
     eventos = [e["payload"] for e in datalayer.get_events(driver)
                if isinstance(e.get("payload"), dict) and e["payload"].get("eventName") == "login"]

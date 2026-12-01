@@ -1,0 +1,39 @@
+meta {
+  name: 01 Retoma (request check)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/check
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "tipo": "{{tipoDoc}}",
+    "numero": "52536887",
+    "idProducto": "1"
+  }
+}
+
+script:post-response {
+  // Deja el idCaso en el environment para los pasos siguientes
+  const id = res.body && res.body.consultarCaso && res.body.consultarCaso.idCaso;
+  if (id) {
+    bru.setEnvVar("idCasoConsumo", String(id));
+    console.log("idCasoConsumo = " + id);
+  }
+}
+
+docs {
+  Caso de Consumo en curso de la cédula, si hay. Solo lee. Guarda el idCaso en {{idCasoConsumo}}.
+  idProducto filtra por subproducto (400 si no es 1, 2 o 72).
+  200 = caso en consultarCaso (idCaso, estado, pasoPendiente). 404 = sin caso (en QA llega como
+  página HTML de CloudFront, sin el codigoError LRMGR00014).
+}

@@ -59,7 +59,14 @@ ENDPOINTS_RASTREADOS = [
     "/external/v1/product/2/request/offer-config",
     "/request/offer/",
     "/loans/req-mgr/external/v1/product/2/request/offer-config",
+    # Consumo: guardar tambien el body cuando pasa (30/11: el del front da 202 y el del script 500)
+    "/loans/req-mgr/external/v1/product/1/request/offer-config",
     "/loans/req-mgr/external/v1/product/2/request/request-data",
+    # Consumo: el simulador (Calcular credito). Sin rastrearlo, un 200 no se
+    # guardaba y el E2E daba FAIL "no llamo quota-simulation" (1/12, caso 339358)
+    "/loans/req-mgr/external/v1/quota-simulation",
+    # Consumo: "Ajustar valor y plazo" de la oferta (e2e --ajustar)
+    "/loans/req-mgr/external/v1/offer-adjustment",
     "/request/request-data",
     "/request/cancel-request",
     "/request/decision-engine/start",

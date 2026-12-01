@@ -1,0 +1,120 @@
+script:pre-request {
+  // Tokens de la collection. Corre antes de cada request.
+  //  - Rutas /external/ (las que llama el front): pone el header authorization con el token CIAM
+  //    de una identidad dummy (sin "Bearer"). El back toma la cedula del body, no del token.
+  //  - Rutas de Apigee ({{apigeeUrl}}/api/...): deja el token OAuth de Apigee en {{apigeeToken}}.
+  // Los tokens quedan en variables de runtime y se reusan hasta 5 minutos antes de vencer.
+  // Un request que ya trae su propio header authorization no se toca.
+  const axios = require("axios");
+  
+  const env = (n) => String(bru.getEnvVar(n) ?? "").trim();
+  const url = String(req.getUrl() || "");
+  const esApigee = url.includes("{{apigeeUrl}}/api/") || /apigee\.net\/api\//.test(url);
+  const esExterna = url.includes("/external/");
+  
+  if ((esApigee || esExterna) && !env("apigeeUrl")) {
+    throw new Error("Elegi un environment (QA o DEV) antes de mandar el request");
+  }
+  
+  const ahora = Date.now();
+  
+  async function tokenApigee() {
+    if (bru.getVar("apigeeToken") && Number(bru.getVar("apigeeTokenVence") || 0) > ahora) {
+      return bru.getVar("apigeeToken");
+    }
+    const form = "grant_type=client_credentials"
+      + "&client_id=" + encodeURIComponent(env("apigeeClientId"))
+      + "&client_secret=" + encodeURIComponent(env("apigeeClientSecret"));
+    const { data } = await axios.post(
+      env("apigeeUrl") + "/oauth/client_credential/accesstoken?grant_type=client_credentials",
+      form, { headers: { "content-type": "application/x-www-form-urlencoded" } });
+    const segundos = Number(data.expires_in || 1799);
+    bru.setVar("apigeeToken", data.access_token);
+    bru.setVar("apigeeTokenVence", ahora + (segundos - 300) * 1000);
+    return data.access_token;
+  }
+  
+  async function tokenCiam() {
+    if (bru.getVar("ciamToken") && Number(bru.getVar("ciamTokenVence") || 0) > ahora) {
+      return bru.getVar("ciamToken");
+    }
+    const apigee = await tokenApigee();
+    const { data } = await axios.post(env("apigeeUrl") + "/api/v3/afiliacion/validador/token/ciam", {
+      uid: "bb99d52a895d4fa9a60d8a7128120c50",
+      cliente: {
+        nombres: "Diego", apellidos: "Buitrago", telefono: "+573043760558", correo: "correo@ejemplo.com",
+        documento: { tipo: "2", numero: "878787878" }
+      },
+      empresa: { documento: { tipo: "", numero: "" } },
+      sesion: { tiempoSegundos: 7200 },
+      tipoMarketing: "B2C",
+      credenciales: { gigyaApiKey: env("gigyaApiKeyCiam") }
+    }, {
+      headers: {
+        authorization: "Bearer " + apigee,
+        "content-type": "application/json",
+        "x-api-key": env("ciamXApiKey")
+      }
+    });
+    bru.setVar("ciamToken", data.access_token);
+    bru.setVar("ciamTokenVence", ahora + (7200 - 300) * 1000);
+    return data.access_token;
+  }
+  
+  if (esApigee) {
+    await tokenApigee();
+  } else if (esExterna && !req.getHeader("authorization")) {
+    req.setHeader("authorization", await tokenCiam());
+  }
+}
+
+docs {
+  # Créditos: Cupo y Consumo
+  
+  Collection ordenada por producto y por paso del flujo. Reemplaza a `validate-request`, que queda igual
+  porque la usan `usuarios.py`, el panel y otros scripts.
+  
+  ## Cómo se usa
+  1. Elegir el environment: **QA** (front dev.colsubsidio.com, back platform-test-external/internal) o
+     **DEV** (front y back en d2b80yrnend1dj, rama develop). El nombre del request ya no dice el ambiente.
+     Si la collection se abrió como carpeta ("Abrir colección"), QA y DEV aparecen solos. Si no aparecen,
+     en la configuración de environments usar Importar con `importar/environments QA y DEV.json`
+     (el importador solo acepta .json, no los .bru).
+  2. Llenar en el environment la cédula: `cedulaCupo` o `cedulaConsumo` (y `idProductoConsumo`:
+     1 Libre Inversión, 2 Compra de Cartera, 72 Mujeres).
+  3. Correr los requests de cada carpeta en orden. Los tokens salen solos (script de la collection):
+     no hay que copiar nada de "01 Tokens".
+  
+  ## Encadenado
+  - `Validate` y `Retoma` guardan el caso en `idCasoCupo` / `idCasoConsumo`; los pasos que siguen lo usan.
+  - ASCARD de Cupo guarda `tipoSolicitudCupo` (1 originación, 2 aumento, 3 reactivación) para el validate.
+  
+  ## Cuidado: requests que crean o cambian casos
+  Llevan "(crea caso)" o "(cambia caso)" en el nombre. Crean casos reales en el Bizagi del ambiente y
+  la cédula queda con 409 CASE_IN_PROGRESS en Cupo y Consumo mientras el caso siga abierto.
+  Cancelarlo con "Cancelar caso" o con `python bizagi_api.py cancelar N --confirmar`.
+  Antes de crear un caso, la cédula debe cumplir todo (front, SAP de Bizagi, sin caso abierto).
+  Con la cédula vacía el back responde 400 y no crea nada.
+  
+  ## Externo vs interno
+  - **Externo** (`/external/`): lo llama el front. Lleva el token CIAM (lo pone el script).
+  - **Interno** (`/internal/`): lo llama Bizagi. Lleva `x-api-key` ({{apiKeyInterna}}) y casi siempre
+    `idCaso` (cualquiera sirve para consultar: no se cruza con Bizagi).
+  
+  ## Variables del environment
+  | Variable | Para qué |
+  |---|---|
+  | urlExterna / urlInterna | Back externo e interno del ambiente |
+  | urlFront | Front (BFF de Next: habeas data) |
+  | apiKeyInterna | x-api-key de las rutas internas |
+  | apigeeUrl, apigeeClientId, apigeeClientSecret, ciamXApiKey, gigyaApiKeyCiam | Tokens (Apigee y CIAM) |
+  | tipoDoc | CO1C (cédula); CO1E para extranjería |
+  | cedulaCupo, tipoSolicitudCupo, idCasoCupo | Flujo de Cupo |
+  | cedulaConsumo, idProductoConsumo, idCasoConsumo | Flujo de Consumo |
+  | habeasDataCookie, gigyaLoginToken, gigyaGmid, gigyaUcid | Secretos de sesión del navegador (no se guardan en el archivo) |
+  | reg* / gigyaReg* | Alta de usuarios CIAM (Utilidades > CIAM Gigya) |
+  
+  ## CLI
+  `bru run "02 Cupo de credito/01 Validaciones" --env QA --env-var cedulaCupo=52335676`
+  (desde `bruno/creditos-cupo-consumo`).
+}

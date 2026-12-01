@@ -1,0 +1,38 @@
+meta {
+  name: V7 ASCARD sin tarjeta activa
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v2/card-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "53072541"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": 1
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.resultadoValidacion.estado: eq "OK"
+}
+
+docs {
+  HU 225425, hallazgo V7 (medido en DEV el 26/10): ASCARD en Consumo rechaza la tarjeta no activa;
+  la HU dice "No aplica para consumo". 53072541 no tiene tarjeta en el ASCARD de DEV.
+  Resultado: VALIDATION_ERROR CARD_STATUS "Tarjeta multiservicios no activa".
+  El assert pide OK (lo que dice la HU). Estado: por confirmar con PO.
+}

@@ -1,0 +1,22 @@
+meta {
+  name: 07 Oferta
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{urlExterna}}/loans/loan-offer/external/v1/product/1/request/offer/{{idCasoConsumo}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Oferta de Consumo (obtenerOfertaCredito): montoAprobado, valorAprobadoConFGA, comisionFGA,
+  seguros, valorExtraPrima y opcionesPago (tasaNMV, tasaEA, modalidad LIBRANZA / NO_LIBRANZA,
+  idProducto, nombreProducto, cantidadCuotas...). Forma tomada del mock del front (23/11).
+  Expected: 200.
+}

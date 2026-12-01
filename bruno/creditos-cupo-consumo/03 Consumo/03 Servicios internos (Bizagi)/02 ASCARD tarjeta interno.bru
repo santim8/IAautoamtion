@@ -1,0 +1,46 @@
+meta {
+  name: 02 ASCARD tarjeta interno
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlInterna}}/loans/eligibility/internal/v2/card-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "idCaso": "564789",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  ASCARD interno. Sin idCaso: 400 "idCaso es obligatorio para el endpoint interno".
+  También responde /internal/v1/card-validations (medido en QA el 23/11).
+  Expected: 200.
+}

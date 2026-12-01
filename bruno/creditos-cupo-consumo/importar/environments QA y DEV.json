@@ -1,0 +1,539 @@
+{
+  "info": {
+    "type": "bruno-environment",
+    "exportedAt": "2026-11-23T00:00:00.000Z",
+    "exportedUsing": "Bruno/v3.2.0"
+  },
+  "environments": [
+    {
+      "name": "QA",
+      "variables": [
+        {
+          "name": "urlExterna",
+          "value": "https://platform-test-external.colsubsidio.com",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "urlInterna",
+          "value": "https://platform-test-internal.colsubsidio.com",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "urlFront",
+          "value": "https://dev.colsubsidio.com/creditos/solicitud",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apiKeyInterna",
+          "value": "ecn24ysGnZ4X17cU5lX4Q9gyFvyPR7fD1DkwR7I7",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeUrl",
+          "value": "https://colsubsidio-test.apigee.net",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeClientId",
+          "value": "cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeClientSecret",
+          "value": "uKCYJXAVkLY5gsWt",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "ciamXApiKey",
+          "value": "816a9aa1-bbe9-4878-bce9-839d4448a2b4",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaApiKeyCiam",
+          "value": "4_8iVHMwS2exdEd0YQvlfe-g",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "tipoDoc",
+          "value": "CO1C",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "cedulaCupo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "tipoSolicitudCupo",
+          "value": "1",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idCasoCupo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "cedulaConsumo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idProductoConsumo",
+          "value": "1",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idCasoConsumo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regNombre",
+          "value": "Santiago",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regApellido",
+          "value": "Correa",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regFechaNacimiento",
+          "value": "2001-09-15",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regTipoDoc",
+          "value": "CC",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regNumeroDocumento",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regFechaExpedicion",
+          "value": "2020-01-15",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regIndicativo",
+          "value": "+57",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regCelular",
+          "value": "3206308258",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regCorreoBase",
+          "value": "santiago.correa03@globant.com",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regPalabra",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regPassword",
+          "value": "C0lsu_25#Bsid!",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegToken",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegEmail",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegUsername",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegProfile",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegData",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegPreferences",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "habeasDataCookie",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaLoginToken",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaGmid",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaUcid",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        }
+      ],
+      "color": "#2E7D32"
+    },
+    {
+      "name": "DEV",
+      "variables": [
+        {
+          "name": "urlExterna",
+          "value": "https://d2b80yrnend1dj.cloudfront.net",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "urlInterna",
+          "value": "https://d2b80yrnend1dj.cloudfront.net",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "urlFront",
+          "value": "https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apiKeyInterna",
+          "value": "2s5JJxhvYv6wWfVpnLccerlbtWT2GxU6oZwzkWl5",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeUrl",
+          "value": "https://colsubsidio-test.apigee.net",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeClientId",
+          "value": "cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "apigeeClientSecret",
+          "value": "uKCYJXAVkLY5gsWt",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "ciamXApiKey",
+          "value": "816a9aa1-bbe9-4878-bce9-839d4448a2b4",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaApiKeyCiam",
+          "value": "4_8iVHMwS2exdEd0YQvlfe-g",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "tipoDoc",
+          "value": "CO1C",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "cedulaCupo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "tipoSolicitudCupo",
+          "value": "1",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idCasoCupo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "cedulaConsumo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idProductoConsumo",
+          "value": "1",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "idCasoConsumo",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regNombre",
+          "value": "Santiago",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regApellido",
+          "value": "Correa",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regFechaNacimiento",
+          "value": "2001-09-15",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regTipoDoc",
+          "value": "CC",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regNumeroDocumento",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regFechaExpedicion",
+          "value": "2020-01-15",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regIndicativo",
+          "value": "+57",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regCelular",
+          "value": "3206308258",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regCorreoBase",
+          "value": "santiago.correa03@globant.com",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regPalabra",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "regPassword",
+          "value": "C0lsu_25#Bsid!",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegToken",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegEmail",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegUsername",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegProfile",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegData",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "gigyaRegPreferences",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": false
+        },
+        {
+          "name": "habeasDataCookie",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaLoginToken",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaGmid",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        },
+        {
+          "name": "gigyaUcid",
+          "value": "",
+          "type": "text",
+          "enabled": true,
+          "secret": true
+        }
+      ],
+      "color": "#1565C0"
+    }
+  ]
+}

@@ -52,6 +52,7 @@ No esta en Java: es nuevo.
 import json
 import os
 import re
+import sys
 import threading
 import time
 from collections import Counter
@@ -59,6 +60,8 @@ from urllib.parse import urlsplit
 
 from .. import _rutas  # noqa: F401
 from .. import contenido
+from .. import escenarios_cupo as esc
+from ..core import datalayer
 from ..core import reporte as log
 from ..pages import OnboardingPage, PoliciesPage
 from . import hasta_politicas_test as hp
@@ -67,6 +70,7 @@ from . import validaciones_225425_test as v25
 
 import validaciones_api as va  # noqa: E402  (raiz del repo, via _rutas)
 from observador.config import SELECTOR_MENSAJE  # noqa: E402
+from observador_analitica import es_ruido, momento  # noqa: E402
 
 NOMBRE = "E2E"
 TEST_ID = "e2e"
@@ -112,6 +116,9 @@ CONOCIDOS = [
     (r"Reglamento del producto' sin enlace", "234206: Reglamento del producto sin enlace"),
     (r"grupoProducto(=| )None", "CERT aun sin el codigo de Consumo: el front no manda "
      "grupoProducto (pendiente de despliegue)", ("cert",)),
+    (r"^ASCARD-TMS-CUPO se llama porque SAP-AFILIACIONES paso", "ASCARD desactivado en el "
+     "front (10/11): con SAP OK ya no se llama. En Cupo de QA volvio el 13/11 ~18:00; "
+     "en Consumo sigue sin llamarse. Quitar la fila cuando Consumo lo llame"),
 ]
 
 # Datos con que se llena un formulario: (patron sobre la etiqueta, dato). Los
@@ -119,9 +126,18 @@ CONOCIDOS = [
 CAMPOS = [
     (r"secundario|opcional", "opcional"),
     (r"correo|e-?mail", "correo"),
+    # Compra de Cartera: "Ultimos 4 digitos del numero de tu credito" (antes caia en celular)
+    (r"[uú]ltimos 4 d[ií]gitos", "4digitos"),
     (r"celular|tel[eé]fono|m[oó]vil|n[uú]mero", "celular"),
+    # Simulador de Consumo (13/11): 24 meses cabe en LI/CC (6-72) y Mujeres (6-36)
+    (r"plazo|meses|cuotas", "plazo"),
     (r"ingreso|salario|valor|monto|\$", "ingreso"),
 ]
+# Simulador de informacion-personal de Consumo: con valor y plazo puestos se
+# pulsa antes de Continuar (llama quota-simulation y pinta la cuota).
+CALCULAR = re.compile(r"^\s*Calcular cr[eé]dito\s*$", re.I)
+CALCULANDO = re.compile(r"Calculando", re.I)
+ESPERA_CALCULO_S = 30
 # Botones con que se avanza, y los que nunca se tocan (salen del flujo o
 # cambian la oferta).
 AVANZAR = re.compile(r"^\s*(Continuar|Aceptar\b.*|Entendido)\s*$", re.I)
@@ -130,12 +146,16 @@ ESPERA_PANTALLA_S = 120     # el motor de decision tarda en dejar la oferta
 ESPERA_MOTOR_S = 300        # en CERT responde en segundos; en dev puede no responder
 REVISANDO = re.compile(r"Cargando|Estamos revisando", re.I)
 MAX_CLICS = 5
-DESHABILITADO_S = 15
+# Bizagi a veces tarda >1 min en mandar REQUEST_DATA (29/11): E2E_DESHABILITADO_S=150 para esperar mas
+DESHABILITADO_S = int(os.environ.get("E2E_DESHABILITADO_S", "15"))
 RECARGAS = 2                # ante "¡Lo sentimos!" despues de politicas el QA recarga
-# Estados de Bizagi que ya no cuentan como caso en curso (no hace falta mirar admin).
-CERRADOS = re.compile(r"desistid|caducad|rechazad|cancelad|fallida", re.I)
 ESPERA_MODAL_S = 10         # el modal de aumento/reactivacion sale tras cargar Drupal
-CONTINUAR_SOLICITUD = re.compile(r"^\s*Continuar solicitud\s*$", re.I)
+# el boton de los modales de campana y de novedad: "Continuar solicitud" hasta
+# el 23/11; el 27/11 el de preaprobado dice "Iniciar solicitud"
+CONTINUAR_SOLICITUD = re.compile(r"^\s*(Continuar|Iniciar) solicitud\s*$", re.I)
+# Mensajes de error tecnico (los unicos ante los que se recarga); un rechazo
+# de negocio no se recarga.
+TECNICO = re.compile(r"C[oó]d\.?\s*error|inconvenientes t[eé]cnicos", re.I)
 
 JS_ETIQUETA = """e => {
   const partes = [e.getAttribute('aria-label'), e.placeholder, e.name, e.id];
@@ -324,6 +344,36 @@ def suplir_check(driver, obs):
                     "%s=%s" % c for c in cookies.items() if c[1] is not None))
 
 
+SUPLIR_MOTOR_S = 20         # --suplir-check: segundos en "Estamos revisando" sin start
+
+
+def suplir_motor(driver, obs, opciones, estado, desde):
+    """--suplir-check en la oferta: el front solo llama decision-engine/start
+    con la cookie currentStepOfRequestRecovery de /request/check (404 en QA),
+    y Bizagi se queda en "Espera inicio motor de decision" (caso 327219,
+    13/11). Si tras SUPLIR_MOTOR_S el front no lo llamo, se llama por API con
+    el idCaso; el resultado le llega al front por el socket (OFFER_RESULT)."""
+    if not opciones.get("suplir_check") or estado.get("motor_suplido") \
+            or time.time() - desde < SUPLIR_MOTOR_S \
+            or not REVISANDO.search(hp.texto_pantalla(driver)):
+        return
+    if any("/decision-engine/start" in r["url"] for p in obs.pasos for r in p["requests"]):
+        return
+    estado["motor_suplido"] = True
+    caso = id_caso(obs)
+    if not caso:
+        log.warning("--suplir-check: no hay idCaso para llamar decision-engine/start")
+        return
+    producto = 2 if "/cupo-de-credito/" in driver.page.url else 1
+    status, cuerpo = va._curl(
+        "POST", va.BASE_EXT + "/loans/req-mgr/external/v1/product/%d/request/"
+        "decision-engine/start" % producto,
+        headers={"Authorization": va.token_ciam()}, body={"idCaso": caso}, timeout=60)
+    log.warning("--suplir-check: el front no llamo decision-engine/start en %d s; llamado por "
+                "API con el caso %s -> %s %s" % (SUPLIR_MOTOR_S, caso, status,
+                                                 corto(str(cuerpo), 200)))
+
+
 def corto(texto, n=160):
     return re.sub(r"\s+", " ", texto or "").strip()[:n]
 
@@ -339,18 +389,64 @@ def mensaje_visible(driver):
 def cerrar_modal_novedad(driver, obs):
     """Aumento y reactivacion de Cupo abren un modal encima de politicas
     ("¡Hola ..., reactiva tu Cupo de Credito!") que tapa las casillas hasta
-    pulsar 'Continuar solicitud'. Solo se le espera si ASCARD dejo novedad."""
+    pulsar 'Continuar solicitud'. Solo se le espera si ASCARD dejo novedad.
+    Devuelve el texto del modal, o None si no salio."""
     boton = driver.page.get_by_role("button", name=CONTINUAR_SOLICITUD).first
     fin = time.time() + (ESPERA_MODAL_S if tipo_solicitud(obs) in (2, 3) else 0)
     while not boton.is_visible() and time.time() < fin:
         hp.esperar(driver, obs, 0.5)
     if not boton.is_visible():
-        return
+        return None
     # el texto del modal: el primer contenedor del boton que tenga parrafos
-    log.info("Modal de novedad: %s" % corto(boton.locator("xpath=ancestor::div[.//p][1]").inner_text(), 300))
+    texto = boton.locator("xpath=ancestor::div[.//p][1]").inner_text()
+    log.info("Modal de novedad: %s" % corto(texto, 300))
     boton.click()
     hp.esperar(driver, obs, 1)
     check(not boton.is_visible(), "'Continuar solicitud' cierra el modal de novedad")
+    return texto
+
+
+def monto_campana(obs):
+    """MONTO de la primera campaña que devolvio GET eligibility .../campaigns
+    (el front toma campanas[0]); None si no hubo campaña."""
+    for p in obs.pasos:
+        for r in p["requests"]:
+            if "/campaigns/" not in r["url"] or r.get("status") != 200:
+                continue
+            cuerpo = r.get("response_body")
+            try:
+                cuerpo = json.loads(cuerpo) if isinstance(cuerpo, str) else cuerpo
+                return (cuerpo.get("campanas") or [{}])[0].get("MONTO")
+            except Exception:
+                return None
+    return None
+
+
+def cerrar_modal_campana(driver, obs, estado, pantalla):
+    """Con campaña (preaprobado u oferta en firme) el front abre en
+    informacion-personal un modal ("¡Hola ..., tienes un preaprobado!", cupo
+    maximo, vigencia) cuyo unico boton es 'Continuar solicitud' y que tapa el
+    formulario (79301399, 23/11). Lo anota, revisa el monto y lo cierra.
+    True si habia modal."""
+    modal = driver.page.locator("[role='dialog']")
+    if not (modal.count() and modal.last.is_visible()):
+        return False
+    boton = modal.last.get_by_role("button", name=CONTINUAR_SOLICITUD)
+    if not (boton.count() and boton.first.is_visible()):
+        return False
+    anotar_pantalla(driver, estado, pantalla)
+    texto = modal.last.inner_text()
+    estado["modal_campana"] = texto
+    log.info("Modal de campaña: %s" % corto(texto, 400))
+    monto = monto_campana(obs)
+    if monto:
+        cifras = re.sub(r"\D", "", texto)
+        check(str(int(monto)) in cifras, "El modal muestra el monto de la campaña",
+              "MONTO %s" % monto)
+    boton.first.click()
+    hp.esperar(driver, obs, 1)
+    check(not boton.first.is_visible(), "'Continuar solicitud' cierra el modal de campaña")
+    return True
 
 
 def esperar_cambio(driver, obs, opciones, desde, segundos, texto_antes=None):
@@ -389,7 +485,7 @@ def boton_avanzar(page):
 def dato_para(etiqueta, usuario):
     """El dato para ese campo, "" si es opcional o None si no se sabe."""
     valores = {"celular": "3001234567", "correo": "test%s@example.com" % usuario.numero[-4:],
-               "ingreso": "3000000", "opcional": ""}
+               "ingreso": "3000000", "plazo": "24", "opcional": "", "4digitos": "1234"}
     for patron, clave in CAMPOS:
         if re.search(patron, etiqueta, re.I):
             return valores[clave]
@@ -539,6 +635,172 @@ def recorrer_onboarding(driver, obs, estado):
     log.info("Onboarding: %d paso(s) anotados" % len(estado.get("pantallas", {}).get("onboarding", [])))
 
 
+def calcular_credito(driver, obs, estado):
+    """Si la pantalla tiene 'Calcular credito' habilitado y no se ha calculado
+    con los valores de ahora: clic, espera a que se vaya 'Calculando' y revisa
+    la respuesta de quota-simulation. True si hizo el calculo."""
+    page = driver.page
+    boton = page.locator("button:visible", has_text=CALCULAR)
+    if not boton.count() or not boton.first.is_enabled():
+        return False
+    try:
+        clave = tuple(page.evaluate(JS_VALORES))
+    except Exception:
+        clave = ()
+    hechos = estado.setdefault("calculos", set())
+    if clave in hechos:
+        return False
+    hechos.add(clave)
+    def simulaciones():
+        return [r for p in obs.pasos for r in p["requests"]
+                if "quota-simulation" in r["url"] and (r.get("status") or r.get("fallo"))]
+
+    def foto(nombre):        # solo con --capturas
+        if driver.capturas:
+            try:
+                page.screenshot(path=os.path.join(driver.capturas, "simulador_%02d_%s.png"
+                                                  % (len(hechos), nombre)), full_page=True)
+            except Exception:
+                pass
+
+    previos = len(simulaciones())
+    foto("antes")
+    log.info("Clic en 'Calcular credito'")
+    boton.first.click()
+    # El observador registra la respuesta cuando llega; el front corta antes
+    # (~10 s, "Volvamos a calcular") y el 500 llega despues: se espera a los dos.
+    # No usar page.expect_response: se bloquea con el hilo del observador (13/11).
+    fin = time.time() + ESPERA_CALCULO_S
+    hp.esperar(driver, obs, 1)
+    while time.time() < fin and (CALCULANDO.search(hp.texto_pantalla(driver))
+                                 or len(simulaciones()) <= previos):
+        hp.esperar(driver, obs, 1)
+    regs = simulaciones()
+    if len(regs) <= previos:
+        log.fail("'Calcular credito' no llamo POST quota-simulation (o no respondio en %d s)"
+                 % ESPERA_CALCULO_S)
+    else:
+        r = regs[-1]
+        check(r.get("status") == 200, "quota-simulation responde 200", "%s %s -> %s" % (
+            r.get("status") or r.get("fallo"), corto(r.get("request_body"), 200),
+            corto(r.get("response_body") or r.get("nota"), 300)))
+    foto("resultado")
+    texto = hp.texto_pantalla(driver)
+    m = re.search(r"(Cuota mensual.{0,200})", texto, re.S)
+    log.info("Resultado del simulador: %s" % corto(m.group(1) if m else texto, 300))
+    return True
+
+
+AJUSTAR = re.compile(r"Ajustar valor y plazo", re.I)
+ESPERA_AJUSTE_S = 60
+# nombres de los campos del modal (OfferAdjustmentFieldsNames del front, develop 1/12)
+CAMPO_VALOR, CAMPO_PLAZO = "valor_aprobado", "plazo"
+NO_ENVIAR = re.compile(r"Cancelar|Cerrar|Volver|Restablecer|Usar|Salir", re.I)
+ENVIAR_AJUSTE = re.compile(r"Actualizar solicitud", re.I)
+
+
+def ajustar_oferta(driver, obs, opciones, estado):
+    """--ajustar VALOR:PLAZO: en la oferta abre 'Ajustar valor y plazo', escribe
+    valor y plazo, envia y espera offer-adjustment. Una sola vez por corrida.
+    True si lo intento (para volver a leer la pantalla)."""
+    pedido = opciones.get("ajustar")
+    if not pedido or estado.get("ajuste_hecho"):
+        return False
+    page = driver.page
+    enlace = page.locator("a:visible, button:visible", has_text=AJUSTAR)
+    if not enlace.count():
+        return False
+    estado["ajuste_hecho"] = True
+    valor, plazo = (int(x) for x in pedido.split(":"))
+    log.seccion("ajuste de oferta")
+    log.info("Oferta antes del ajuste: %s" % corto(hp.texto_pantalla(driver), 400))
+    respuestas = []
+
+    def oyente(resp):   # listener simple: page.expect_response se cuelga con el observador
+        if "offer-adjustment" in resp.url:
+            try:
+                cuerpo = resp.text()
+            except Exception:
+                cuerpo = ""
+            respuestas.append({"status": resp.status, "body": cuerpo,
+                               "req": resp.request.post_data})
+
+    page.on("response", oyente)
+    try:
+        log.info("Clic en 'Ajustar valor y plazo'")
+        enlace.first.click()
+        dialogo = page.locator("[role=dialog]:visible").last
+        try:
+            dialogo.wait_for(timeout=10000)
+        except Exception:
+            log.fail("'Ajustar valor y plazo' no abrio el modal")
+            return True
+        # en QA (1/12) los inputs no llevan el name de develop: se busca por name,
+        # luego por etiqueta y si no por orden (valor primero, plazo despues)
+        visibles = dialogo.locator("input:visible")
+        for i, (nombre, etiqueta, dato) in enumerate((
+                (CAMPO_VALOR, re.compile(r"Valor aprobado", re.I), valor),
+                (CAMPO_PLAZO, re.compile(r"Plazo", re.I), plazo))):
+            campo = dialogo.locator("input[name='%s']" % nombre)
+            if not campo.count():
+                campo = dialogo.get_by_label(etiqueta)
+            if not campo.count() and visibles.count() > i:
+                campo = visibles.nth(i)
+            if not campo.count():
+                log.warning("El modal no tiene el campo %s" % nombre)
+                continue
+            campo.first.click()
+            campo.first.press("Control+A")
+            campo.first.press("Backspace")
+            campo.first.press_sequentially(str(dato), delay=30)
+        hp.esperar(driver, obs, 0.5)
+        log.info("Modal de ajuste: %s" % corto(dialogo.inner_text(), 400))
+        botones = [b for b in dialogo.locator("button:visible").all()
+                   if (b.inner_text() or "").strip() and not NO_ENVIAR.search(b.inner_text())]
+        botones.sort(key=lambda b: not ENVIAR_AJUSTE.search(b.inner_text()))
+        enviar = next((b for b in botones if b.is_enabled()), None)
+        if enviar is None:
+            log.fail("El boton de enviar del modal de ajuste sigue deshabilitado (%s:%s)"
+                     % (valor, plazo))
+            return True
+        log.info("Clic en '%s' (valor %s, plazo %s)" % (enviar.inner_text().strip(), valor, plazo))
+        enviar.click()
+        fin = time.time() + ESPERA_AJUSTE_S
+        while time.time() < fin and not respuestas:
+            hp.esperar(driver, obs, 1)
+        if not respuestas:
+            log.fail("El modal no llamo offer-adjustment (o no respondio en %d s)" % ESPERA_AJUSTE_S)
+            return True
+        r = respuestas[-1]
+        estado["ajuste"] = r
+        check(r["status"] == 200, "offer-adjustment responde 200",
+              "%s %s -> %s" % (r["status"], corto(r["req"], 200), corto(r["body"], 600)))
+        # el modal se cierra y la oferta se repinta con el valor ajustado
+        fin = time.time() + 20
+        while time.time() < fin and page.locator("[role=dialog]:visible").count():
+            hp.esperar(driver, obs, 1)
+        if page.locator("[role=dialog]:visible").count():
+            log.warning("El modal de ajuste sigue abierto tras responder: %s"
+                        % corto(page.locator("[role=dialog]:visible").last.inner_text(), 300))
+        hp.esperar(driver, obs, 2)
+        texto = hp.texto_pantalla(driver)
+        log.info("Oferta despues del ajuste: %s" % corto(texto, 500))
+        cifra = "{:,}".format(valor).replace(",", ".")
+        check(cifra in texto or "{:,}".format(valor).replace(",", "'") in texto
+              or "%s'%s" % (cifra.split(".")[0], ".".join(cifra.split(".")[1:])) in texto,
+              "La oferta muestra el valor ajustado (%s)" % cifra, "")
+        check(re.search(r"\b%d meses\b" % plazo, texto) is not None,
+              "La oferta muestra el plazo ajustado (%d meses)" % plazo, "")
+        anotar_pantalla(driver, estado, "personalizacion-oferta")
+    finally:
+        try:
+            page.remove_listener("response", oyente)
+        except Exception:
+            pass
+        log.seccion("personalizacion-oferta")
+    return True
+
+
 def marcar_casillas(page):
     marcadas = 0
     for casilla in page.locator("input[type=checkbox]").all():
@@ -558,18 +820,25 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
     cada vez que cambia lo que se ve se vuelve a llenar. Devuelve "ruta",
     "mensaje" o None (se quedo)."""
     page = driver.page
-    fin = time.time() + (opciones.get("espera") or ESPERA_PANTALLA_S)
+    inicio = time.time()
+    fin = inicio + (opciones.get("espera") or ESPERA_PANTALLA_S)
     clics, deshabilitado = 0, None
     while time.time() < fin and clics < MAX_CLICS:
         if pantalla_de(page.url, opciones) != pantalla:
             return "ruta"
         if mensaje_visible(driver):
             return "mensaje"
+        if cerrar_modal_campana(driver, obs, estado, pantalla):
+            continue
         boton, texto = boton_avanzar(page)
         if boton is None:
+            if pantalla == "personalizacion-oferta":
+                suplir_motor(driver, obs, opciones, estado, inicio)
             hp.esperar(driver, obs, 1)      # cargando (la oferta tarda)
             continue
         anotar_pantalla(driver, estado, pantalla)
+        if pantalla == "personalizacion-oferta" and ajustar_oferta(driver, obs, opciones, estado):
+            continue
         llenos, sin_dato = llenar_campos(page, usuario)
         llenos += elegir_listas(page, estado.setdefault("listas", {}))
         respondidas = responder_no(page)
@@ -582,7 +851,15 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
                 + ["%d casilla(s)" % casillas] * bool(casillas)))
         if sin_dato:
             log.warning("Campos sin dato conocido (quedan vacios): %s" % " / ".join(sin_dato))
+        if calcular_credito(driver, obs, estado):
+            anotar_pantalla(driver, estado, pantalla)
         hp.esperar(driver, obs, 0.3)
+        # el boton es un nth() de la lista de botones: al elegir un radio la
+        # pantalla se redibuja y el indice puede quedar vacio (is_enabled se
+        # colgaba 30 s en la oferta preaprobada, 79301399 23/11): se busca otra vez
+        boton, texto = boton_avanzar(page)
+        if boton is None:
+            continue
         if not boton.is_enabled():
             deshabilitado = deshabilitado or time.time()
             if time.time() - deshabilitado > DESHABILITADO_S:
@@ -602,12 +879,14 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
     return None
 
 
-def politicas(driver, obs, usuario, opciones, seguir):
+def politicas(driver, obs, usuario, opciones, seguir, estado=None):
     """Lo de politicas-225427 (o lo minimo con --rapido); con seguir pulsa
     Continuar, que crea el caso. En Cupo, antes cierra el modal de novedad."""
     producto = "cupo" if "/cupo-de-credito/" in driver.page.url else "consumo"
     if producto == "cupo":
-        cerrar_modal_novedad(driver, obs)
+        texto = cerrar_modal_novedad(driver, obs)
+        if texto and estado is not None:
+            estado["modal_novedad"] = texto
     if not opciones.get("rapido"):
         p27.probar_politicas(driver, obs, dict(opciones, continuar=seguir))
         return
@@ -674,6 +953,7 @@ def esperar_motor(driver, obs):
     while time.time() < fin and REVISANDO.search(hp.texto_pantalla(driver)):
         hp.esperar(driver, obs, 1)
     hp.esperar(driver, obs, 4)          # que pinte y el observador alcance
+    esperar_contenido(driver, obs)      # el texto de Drupal llega despues del socket
     texto = hp.texto_pantalla(driver)
     if REVISANDO.search(texto):
         log.fail("El motor no respondio en %d s: la oferta sigue en '%s'"
@@ -684,11 +964,137 @@ def esperar_motor(driver, obs):
                                             if socket else "", corto(texto, 300)))
 
 
-def validar_pantalla(obs, pantalla):
-    """Los servicios de la pantalla y su paso en el socket."""
+# Lo que el front pinta siempre, haya o no contenido en la pantalla.
+CROMO = ("Solicitud de crédito", "Abandonar solicitud", "Vigilado Supersubsidio",
+         "Todos los derechos reservados © Colsubsidio 2026")
+JS_CONTENIDO = """(cromo) => {
+  let t = document.body.innerText;
+  for (const c of cromo) t = t.split(c).join(' ');
+  const imgs = [...document.images].filter(i => i.offsetWidth > 40 && i.offsetHeight > 40);
+  return {texto: t.replace(/\\s+/g, ' ').trim(), imgs: imgs.length,
+          rotas: imgs.filter(i => !(i.complete && i.naturalWidth > 0)).length};
+}"""
+ESPERA_CONTENIDO_S = 60
+
+
+def esperar_contenido(driver, obs, segundos=ESPERA_CONTENIDO_S):
+    """Hasta que la pantalla muestre algo mas que encabezado y pie y sus
+    imagenes carguen. El resultado del motor (Zona Gris, rechazo) llega de
+    Drupal despues del socket: sin esperar, el pantallazo salia vacio y con la
+    imagen rota (30/11, Zona Gris de 52852731; lo corrigio Santiago con su
+    captura del caso 336612). Devuelve los segundos que tardo, o None si se
+    agoto el tiempo (ahi si la pantalla quedo vacia)."""
+    inicio = time.time()
+    estado = {}
+    while time.time() - inicio < segundos:
+        try:
+            estado = driver.page.evaluate(JS_CONTENIDO, list(CROMO))
+        except Exception:
+            estado = {}
+        if len(estado.get("texto", "")) > 20 and not estado.get("rotas"):
+            return round(time.time() - inicio, 1)
+        hp.esperar(driver, obs, 1)
+    log.warning("La pantalla siguio sin contenido %d s (texto: '%s', %s imagen(es) sin cargar)"
+                % (segundos, corto(estado.get("texto"), 80), estado.get("rotas", "?")))
+    return None
+
+
+ESTATICOS = (".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif", ".woff", ".woff2", ".css", ".ico")
+
+
+def grabar_red_completa(driver, registro):
+    """Lo que el observador no guarda: peticiones al propio front (rutas de
+    Next, _rsc, acciones de servidor), fallas de red, consola y errores de la
+    pagina. Solo metadatos: leer cuerpos desde el handler puede colgar el hilo
+    del observador (ver expect_response, 13/11). Se escribe en red_completa.jsonl."""
+    page = driver.page
+
+    def ahora():
+        return time.strftime("%H:%M:%S") + ".%03d" % (int(time.time() * 1000) % 1000)
+
+    def respuesta(resp):
+        try:
+            req = resp.request
+            if req.url.split("?")[0].lower().endswith(ESTATICOS) or "google" in req.url:
+                return
+            registro.append({"ts": ahora(), "metodo": req.method, "status": resp.status,
+                             "tipo": req.resource_type, "url": req.url[:400],
+                             "next_action": (req.headers or {}).get("next-action"),
+                             "ruta_pagina": page.url[-80:]})
+        except Exception:
+            pass
+
+    page.on("response", respuesta)
+    page.on("requestfailed", lambda r: registro.append(
+        {"ts": ahora(), "metodo": r.method, "fallo": str(r.failure), "tipo": r.resource_type,
+         "url": r.url[:400]}))
+    page.on("console", lambda m: registro.append(
+        {"ts": ahora(), "consola": m.type, "texto": m.text[:1500], "ruta_pagina": page.url[-80:]})
+        if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: registro.append(
+        {"ts": ahora(), "pageerror": str(e)[:1500], "ruta_pagina": page.url[-80:]}))
+    page.on("framenavigated", lambda f: registro.append(
+        {"ts": ahora(), "navega": f.url[:300]}) if f == page.main_frame else None)
+
+    # E2E_CAPTURAR="biometria,/api/auth/session": guarda tambien el cuerpo de
+    # esas respuestas (route.fetch + fulfill: la respuesta llega igual al front)
+    patrones = [p.strip() for p in os.environ.get("E2E_CAPTURAR", "").split(",") if p.strip()]
+    if patrones:
+        def capturar(route):
+            try:
+                resp = route.fetch()
+                try:
+                    cuerpo = resp.text()
+                except Exception:
+                    cuerpo = None
+                registro.append({"ts": ahora(), "captura": route.request.url[:300],
+                                 "metodo": route.request.method, "status": resp.status,
+                                 "cuerpo": (cuerpo or "")[:30000]})
+                route.fulfill(response=resp)
+            except Exception as e:
+                registro.append({"ts": ahora(), "captura_fallo": str(e)[:300]})
+                route.continue_()
+        driver.context.route(lambda url: any(p in url for p in patrones)
+                             and not url.split("?")[0].endswith(ESTATICOS + (".js",)), capturar)
+
+
+def resultado_motor(obs):
+    """El ultimo OFFER_RESULT del socket (OK, FAIL, CASE_FOR_REVIEW...)."""
+    estados = [st for s, st in frames(obs) if s == "OFFER_RESULT"]
+    return estados[-1].upper() if estados else None
+
+
+def rechazo_de_negocio(driver, obs):
+    """El texto del mensaje si es un desenlace del motor que no es oferta:
+    rechazo (OFFER_RESULT FAIL, p. ej. "No puedes reactivar tu Cupo de
+    Credito", 41336668 23/11) o Zona Gris (CASE_FOR_REVIEW, "Un asesor
+    continuara atendiendo tu solicitud"). None si es un error tecnico o no hay
+    desenlace del motor."""
+    texto = hp.texto_pantalla(driver)
+    if TECNICO.search(texto):
+        return None
+    if resultado_motor(obs) in ("FAIL", "CASE_FOR_REVIEW"):
+        return texto
+    return None
+
+
+def validar_pantalla(obs, pantalla, driver=None, estado=None):
+    """Los servicios de la pantalla y su paso en el socket. Con driver espera
+    hasta 20 s lo que sigue en vuelo. Con rechazo del motor no se espera la
+    oferta (ni su GET ni OFFER_RESULT OK)."""
+    rechazo = (estado or {}).get("rechazo_motor")
     for metodo, fragmento, buenos in SERVICIOS.get(pantalla, ()):
+        if rechazo and fragmento == "/request/offer/":
+            log.info("Sin GET %s: el motor rechazo la solicitud" % fragmento)
+            continue
         regs = [r for p in obs.pasos for r in p["requests"]
                 if fragmento in r["url"] and r["metodo"] == metodo]
+        fin = time.time() + 20
+        while not regs and driver is not None and en_vuelo(obs, metodo, fragmento) \
+                and time.time() < fin:
+            hp.esperar(driver, obs, 1)
+            regs = [r for p in obs.pasos for r in p["requests"]
+                    if fragmento in r["url"] and r["metodo"] == metodo]
         if not regs:
             pendientes = en_vuelo(obs, metodo, fragmento)
             if not pendientes:
@@ -706,6 +1112,9 @@ def validar_pantalla(obs, pantalla):
     vistos = frames(obs)
     for step in SOCKET.get(pantalla, ()):
         estados = [st for s, st in vistos if s == step]
+        if rechazo and step == "OFFER_RESULT":
+            log.info("Socket OFFER_RESULT %s: rechazo del motor" % "/".join(estados))
+            continue
         if not estados:
             log.fail("Bizagi no confirmo %s por el socket (el front espera ese mensaje para "
                      "avanzar)" % step)
@@ -762,6 +1171,35 @@ def caso_en_curso(usuario, opciones, estado, tras_validate=False):
         log.warning("/request/check respondio %s: %s" % (status, corto(str(cuerpo))))
 
 
+ID_PRODUCTO_CONSUMO = {"libre-inversion": "1", "mujeres": "72", "compra-de-cartera": "2"}
+
+
+def _validaciones_consumo(usuario, opciones):
+    """SAP, SIIF y ASCARD como los llama el front de Consumo (grupoProducto
+    CONSUMO e idProducto del subproducto). Devuelve los motivos de rechazo."""
+    slug = opciones.get("slug") or "libre-inversion"
+    body = {"documento": {"tipo": v25.TIPO_FRONT[usuario.tipo], "numero": usuario.numero},
+            "grupoProducto": "CONSUMO", "idProducto": ID_PRODUCTO_CONSUMO.get(slug, "1")}
+    elig = va.BASE_EXT + "/loans/eligibility/external"
+    auth = {"Authorization": va.token_ciam()}
+    malas = []
+    for nombre, ruta in (("SAP", "/v2/affiliation-validations"),
+                         ("SIIF", "/v1/product-validations"),
+                         ("ASCARD", "/v2/card-validations")):
+        status, cuerpo = va._curl("POST", elig + ruta, headers=auth, body=body, timeout=60)
+        res = cuerpo.get("resultadoValidacion") if isinstance(cuerpo, dict) else None
+        if status == 200 and isinstance(res, dict) and res.get("estado") == "OK":
+            continue
+        error = (res or {}).get("datosError") or {}
+        malas.append("%s %s %s" % (nombre, error.get("codigoErrorValidacion") or (res or {}).get("estado")
+                                   or "HTTP %s" % status,
+                                   error.get("descripcionErrorValidacion") or ("" if res else corto(str(cuerpo), 80))))
+    if malas:
+        return ["validaciones del front (Consumo %s): %s" % (body["idProducto"], "; ".join(malas))]
+    log.pass_("Front: pasa SAP, SIIF y ASCARD de Consumo (idProducto %s)" % body["idProducto"])
+    return []
+
+
 def prevalidar(usuario, opciones):
     """Antes del E2E (pedido de Santiago, 5/11) la cedula tiene que poder
     llegar; si no, se gasta la corrida y quedan casos creados:
@@ -776,10 +1214,18 @@ def prevalidar(usuario, opciones):
     import bizagi_api
     import usuarios
     motivos = []
-    estado = usuarios.consultar(usuario.tipo, usuario.numero)
-    u = {"tipo": usuario.tipo, "numero": usuario.numero, "estado": estado}
-    v = usuarios.validaciones(u)
-    if usuarios.pasa(u):
+    if opciones.get("entrada") != "cupo":
+        # usuarios.consultar mide Cupo (ASCARD pide la tarjeta multiservicio
+        # activa); Consumo se valida con su grupoProducto e idProducto (18/11).
+        motivos += _validaciones_consumo(usuario, opciones)
+        estado = None
+    else:
+        estado = usuarios.consultar(usuario.tipo, usuario.numero)
+    u = {"tipo": usuario.tipo, "numero": usuario.numero, "estado": estado or {}}
+    v = usuarios.validaciones(u) if estado is not None else {}
+    if estado is None:
+        pass
+    elif usuarios.pasa(u):
         log.pass_("Front: pasa SAP, ASCARD y SIIF (%s)" % usuarios.nota_corta(u))
     else:
         detalle = [usuarios.texto_validaciones(u) or "sin dato"]
@@ -791,14 +1237,31 @@ def prevalidar(usuario, opciones):
             detalle.append("sin respuesta de %s" % ", ".join(estado["errores"]))
         motivos.append("validaciones del front: %s" % "; ".join(detalle))
 
+    interna = {"idCaso": "564789", "documento": {"tipo": v25.TIPO_FRONT[usuario.tipo],
+                                                 "numero": usuario.numero}}
+    if opciones.get("entrada") != "cupo":
+        # Sin grupoProducto el v1 no aplica las reglas de Consumo (antiguedad,
+        # aporte): 41336668 da OK y Bizagi la rechaza (18/11).
+        interna.update(grupoProducto="CONSUMO", idProducto=ID_PRODUCTO_CONSUMO.get(
+            opciones.get("slug") or "libre-inversion", "1"))
     status, cuerpo = va._curl(
         "POST", va.BASE_INT + "/loans/eligibility/internal/v1/affiliation-validations",
         headers={"x-api-key": va._secreto("api_key_card_validations")}, timeout=40,
-        body={"idCaso": "564789", "documento": {"tipo": v25.TIPO_FRONT[usuario.tipo],
-                                                 "numero": usuario.numero}})
+        body=interna)
     res = cuerpo.get("resultadoValidacion") if isinstance(cuerpo, dict) else None
     if status == 200 and isinstance(res, dict) and res.get("estado") == "OK":
         log.pass_("SAP interna (la que corre Bizagi): OK")
+        # Cupo se carga en la tarjeta multiservicio: sin numero en SAP, Bizagi
+        # falla el caso ("numero tarjeta multiservicio ... no se encuentra
+        # registrado en SAP" -> Solicitud fallida por servicios, 1004921429 13/11).
+        tms = re.sub(r"\D", "", str((res.get("datosAdicionales") or {})
+                                    .get("numeroTarjetaMultiservicio") or ""))
+        if opciones.get("entrada") != "cupo":
+            pass
+        elif tms:
+            log.pass_("Cupo: tarjeta multiservicio en SAP (%s)" % tms)
+        else:
+            motivos.append("Cupo: SAP interna sin numeroTarjetaMultiservicio; Bizagi falla el caso")
     else:
         error = (res or {}).get("datosError") or {}
         motivos.append("SAP interna (la que corre Bizagi): %s %s %s" % (
@@ -808,15 +1271,10 @@ def prevalidar(usuario, opciones):
     try:
         bz = bizagi_api.Bizagi()
         bz.asegurar()
-        abiertos = 0
-        for fila in bz.solicitudes(usuario.tipo, usuario.numero):
-            descripcion = fila.get("kpEstado.sDescripcion") or ""
-            if CERRADOS.search(descripcion) or not bz.casos_admin(fila["sNumeroCaso"]):
-                continue
-            abiertos += 1
-            motivos.append("caso %s en curso en Bizagi (%s, creado %s): validate daria 409 "
-                           "CASE_IN_PROGRESS" % (fila["sNumeroCaso"], descripcion,
-                                                 (fila.get("dFechaCreacion") or "")[:10]))
+        abiertos = bz.casos_que_bloquean(usuario.tipo, usuario.numero)
+        for c in abiertos:
+            motivos.append("caso %s en Bizagi (%s, creado %s; %s): validate daria 409 "
+                           "CASE_IN_PROGRESS" % (c["caso"], c["estado"], c["creado"], c["motivo"]))
         if not abiertos:
             log.pass_("Sin casos en curso en Bizagi")
     except Exception as e:
@@ -857,6 +1315,30 @@ def validar_validaciones(driver, obs, usuario, opciones, desenlace, estado):
     return False
 
 
+def anotar_rechazo(driver, obs, estado, pantalla):
+    """Si el mensaje es un rechazo del motor lo deja como desenlace (WARN, no
+    FAIL): el front hizo lo que debia y la cedula no aprobo. True si lo era."""
+    tardo = esperar_contenido(driver, obs)
+    texto = rechazo_de_negocio(driver, obs)
+    if not texto:
+        return False
+    estado["rechazo_motor"] = texto
+    resultado = resultado_motor(obs)
+    if resultado == "CASE_FOR_REVIEW":
+        estado["zona_gris"] = True
+    que = ("mando el caso a Zona Gris (OFFER_RESULT CASE_FOR_REVIEW)" if resultado == "CASE_FOR_REVIEW"
+           else "rechazo la solicitud (OFFER_RESULT %s)" % resultado)
+    log.warning("El motor %s y el front lo muestra en %s%s: %s"
+                % (que, pantalla, " (contenido a los %s s)" % tardo if tardo is not None else
+                   " SIN CONTENIDO", corto(texto, 300)))
+    anotar_pantalla(driver, estado, pantalla)
+    try:
+        driver.page.screenshot(path=os.path.join(obs.dir, "resultado_motor.png"), full_page=True)
+    except Exception:
+        pass
+    return True
+
+
 def recargar(driver, obs, opciones, pantalla, estado):
     """Lo que hace el QA ante "¡Lo sentimos!" despues de politicas: recargar,
     y el front retoma el caso. Deja en WARN el mensaje y lo que fallo de la
@@ -864,6 +1346,8 @@ def recargar(driver, obs, opciones, pantalla, estado):
     hechas = estado.setdefault("recargas", Counter())
     if pantalla == "politicas" or hechas[pantalla] >= RECARGAS:
         return False
+    if not TECNICO.search(hp.texto_pantalla(driver)):
+        return False        # mensaje de negocio (rechazo): recargar no cambia nada
     hechas[pantalla] += 1
     anotar_pantalla(driver, estado, pantalla)
     log.warning("Mensaje en %s: %s -- se recarga la pagina (%d/%d)"
@@ -885,6 +1369,8 @@ def recargar(driver, obs, opciones, pantalla, estado):
 def recorrer(driver, obs, usuario, opciones, estado):
     objetivo = meta(opciones)
     esperado = (usuario.esperado or {}).get("pantalla")
+    if opciones.get("escenario") and not esc.preparar(opciones["escenario"], usuario, estado):
+        return
     if opciones.get("sin_prevalidar"):
         log.warning("--sin-prevalidar: no se reviso que la cedula cumpla antes del E2E")
     elif esperado not in (None, "politicas"):
@@ -912,6 +1398,7 @@ def recorrer(driver, obs, usuario, opciones, estado):
     if not validar_validaciones(driver, obs, usuario, opciones, desenlace, estado):
         return
     while True:
+        juntar_eventos(driver, estado)
         pantalla = pantalla_de(driver.page.url, opciones)
         if pantalla is None:
             log.seccion("fuera del front")
@@ -935,7 +1422,8 @@ def recorrer(driver, obs, usuario, opciones, estado):
                 estado["camino"].pop()      # se mira de nuevo donde la deje la recarga
                 continue
             anotar_pantalla(driver, estado, pantalla)
-            log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
+            if not anotar_rechazo(driver, obs, estado, pantalla):
+                log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
             return
         if de_largo:
             return
@@ -945,7 +1433,7 @@ def recorrer(driver, obs, usuario, opciones, estado):
             anotar_pantalla(driver, estado, pantalla)
             if seguir and opciones.get("suplir_check"):
                 suplir_check(driver, obs)
-            politicas(driver, obs, usuario, opciones, seguir)
+            politicas(driver, obs, usuario, opciones, seguir, estado)
             estado["revisados"].add("/request/validate")
         elif pantalla == "fin":
             fin(driver, obs)
@@ -967,11 +1455,14 @@ def recorrer(driver, obs, usuario, opciones, estado):
         if cambio == "mensaje" and recargar(driver, obs, opciones, pantalla, estado):
             estado["camino"].pop()
             continue
-        estado["revisados"].update(f for _m, f, _b in SERVICIOS.get(pantalla, ()))
-        validar_pantalla(obs, pantalla)
         if cambio == "mensaje":
             anotar_pantalla(driver, estado, pantalla)
-            log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
+            rechazo = anotar_rechazo(driver, obs, estado, pantalla)
+        estado["revisados"].update(f for _m, f, _b in SERVICIOS.get(pantalla, ()))
+        validar_pantalla(obs, pantalla, driver, estado)
+        if cambio == "mensaje":
+            if not rechazo:
+                log.fail("Mensaje en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 300)))
             return
         if cambio != "ruta":
             log.fail("Se quedo en %s: %s" % (pantalla, corto(hp.texto_pantalla(driver), 200)))
@@ -1036,6 +1527,8 @@ def validar_servicios(obs, estado):
                 log.warning("%s -> %s" % (etiqueta, status))
     for step, st in frames(obs):
         if st.upper() in ("FAIL", "ERROR"):
+            if step == "OFFER_RESULT" and estado.get("rechazo_motor"):
+                continue        # el rechazo del motor ya quedo como desenlace
             log.fail("Socket %s %s" % (step, st))
             malos += 1
     if not malos:
@@ -1050,6 +1543,81 @@ def comparar_contenido(obs, opciones, estado):
         estado["contenido"] = contenido.validar(estado, opciones, obs.dir, hp.producto(opciones))
     except Exception as e:
         log.warning("No se pudo comparar el contenido con Figma: %s" % str(e).strip().split("\n")[0])
+
+
+# --- analitica: el dataLayer de todo el recorrido ---------------------------
+DIR_SPECS = os.path.join(_rutas._RAIZ, "analitica")
+# Como observador_analitica: GTM reencola la cola al inicializar y el mismo
+# push queda dos veces con milisegundos de diferencia.
+VENTANA_DUPLICADO_S = 2.0
+
+
+def juntar_eventos(driver, estado):
+    """Suma lo que hay en el dataLayer a estado["datalayer"], sin repetir. Se
+    llama en cada pantalla: el monitor guarda en sessionStorage, que es por
+    origen, y lo que quede en una pagina de otro origen se pierde al volver."""
+    vistos = estado.setdefault("datalayer", [])
+    claves = estado.setdefault("claves_datalayer", set())
+    for ev in datalayer.get_events(driver):
+        clave = (ev.get("timestamp"), json.dumps(ev.get("payload"), sort_keys=True))
+        if clave in claves:
+            continue
+        claves.add(clave)
+        vistos.append(dict(ev, pantalla=pantalla_de(ev.get("url") or "", estado["opciones"])))
+
+
+def _describir(p):
+    return "%s / %s  producto=%s label=%s" % (
+        p.get("eventName") or p.get("event"), p.get("seccion") or p.get("title") or "-",
+        p.get("producto", "-"), p.get("label", "-"))
+
+
+def revisar_analitica(obs, estado):
+    """Cada evento del dataLayer contra los modelo_de_datos del repo. Las
+    diferencias son WARN y no tocan el veredicto: los JSON van detras del Excel
+    de analitica. Todo queda en analitica.json de la evidencia."""
+    log.seccion("analitica")
+    if DIR_SPECS not in sys.path:
+        sys.path.insert(0, DIR_SPECS)
+    import validar_eventos as ve
+    specs = ve.cargar_specs(DIR_SPECS)
+    filas, ultimo = [], {}
+    for ev in estado.get("datalayer") or []:
+        p = ev.get("payload")
+        if es_ruido(p):
+            continue
+        texto, t = json.dumps(p, sort_keys=True), momento(ev.get("timestamp"))
+        antes = ultimo.get(texto)
+        ultimo[texto] = t
+        fila = {"n": len(filas) + 1, "timestamp": ev.get("timestamp"), "pantalla": ev["pantalla"],
+                "url": ev.get("url"), "payload": p,
+                "duplicado": None not in (antes, t) and t - antes < VENTANA_DUPLICADO_S}
+        if p.get("event") == "interactivo" and p.get("eventName"):
+            nombre, entrada = ve.enrutar(p, specs)
+            fila["spec"] = "%s :: %s" % (nombre, entrada.get("evento")) if entrada else None
+            fila["errores"], fila["avisos"] = ve.validar(p, entrada) if entrada else ([], [])
+        filas.append(fila)
+    unicos = [f for f in filas if not f["duplicado"]]
+    for f in unicos:
+        desc = "#%d %s: %s" % (f["n"], f["pantalla"] or "-", _describir(f["payload"]))
+        if "spec" not in f:
+            log.info(desc + "  (no es event=interactivo)")
+        elif f["spec"] is None:
+            log.warning(desc + " -- sin spec en analitica/")
+        elif f["errores"]:
+            log.warning("%s -- %s  [%s]" % (desc, "; ".join(f["errores"]), f["spec"]))
+        else:
+            log.info("%s  [%s]" % (desc, f["spec"]))
+    ruta = os.path.join(obs.dir, "analitica.json")
+    with open(ruta, "w", encoding="utf-8") as fh:
+        json.dump(filas, fh, ensure_ascii=False, indent=2)
+    estado["analitica"] = {
+        "eventos": len(unicos), "duplicados": len(filas) - len(unicos),
+        "sin_spec": sum(1 for f in unicos if f.get("spec", "") is None),
+        "con_diferencias": sum(1 for f in unicos if f.get("errores")), "archivo": ruta}
+    log.info("%(eventos)d eventos (%(duplicados)d duplicados aparte), %(con_diferencias)d con "
+             "diferencias contra los JSON y %(sin_spec)d sin spec -> %(archivo)s"
+             % estado["analitica"])
 
 
 def completar_listas(estado):
@@ -1083,7 +1651,10 @@ def armar_validador(obs, usuario, opciones, estado):
     # las conocidas no cuentan como fallas del test
     rep.fallas = [f for f in rep.fallas if not conocido(f, ambiente)]
     conteo = Counter(linea["marca"] for linea in lineas)
-    if conteo["FAIL"] or not estado["cumplido"]:
+    if estado.get("rechazo_motor") and not conteo["FAIL"]:
+        # el front bien; la cedula no aprobo o quedo a revision de un asesor
+        veredicto = "ZONA GRIS" if estado.get("zona_gris") else "RECHAZO DEL MOTOR"
+    elif conteo["FAIL"] or not estado["cumplido"]:
         veredicto = "FALLA"
     else:
         veredicto = "PASA CON CONOCIDOS" if conteo["CONOCIDO"] else "PASA"
@@ -1100,14 +1671,17 @@ def armar_validador(obs, usuario, opciones, estado):
         "conteo": dict(conteo), "duracion_s": round(rep.duracion()),
         "inicio": rep.lineas[0]["ts"] if rep.lineas else None, "fotos": fotos,
         "dispositivo": opciones.get("dispositivo"), "contenido": estado.get("contenido"),
+        "escenario": opciones.get("escenario"), "campana": estado.get("campana"),
+        "analitica": estado.get("analitica"),
         "lineas": lineas, "pantallas": completar_listas(estado),
     }
 
 
 def imprimir_veredicto(v, directorio):
-    print("\n=== Validador: %s  (%s %s, hasta %s, llego a %s%s)"
-          % (v["veredicto"], v["producto"], v["documento"], v["hasta"], v["llego_a"],
-             ", caso %s" % v["caso"] if v["caso"] else ""))
+    print("\n=== Validador: %s  (%s%s %s, hasta %s, llego a %s%s)"
+          % (v["veredicto"], v["producto"],
+             " escenario %s" % v["escenario"] if v.get("escenario") else "", v["documento"],
+             v["hasta"], v["llego_a"], ", caso %s" % v["caso"] if v["caso"] else ""))
     print("  %s" % "  ".join("%s %d" % (m, v["conteo"].get(m, 0))
                              for m in ("PASS", "FAIL", "CONOCIDO", "WARN")))
     for linea in v["lineas"]:
@@ -1122,7 +1696,21 @@ def imprimir_veredicto(v, directorio):
     print("  Reporte: %s" % os.path.join(directorio, "reporte.html"))
 
 
+def usuarios_para(opciones):
+    """--escenario sin --documento: una cedula por escenario (escenarios_cupo)."""
+    nombre = opciones.get("escenario")
+    if not nombre:
+        return None
+    return esc.usuarios_para(esc.ORDEN if nombre == "todos" else (nombre,))
+
+
 def run(driver, usuario, opciones):
+    # el telefono emulado va en el Driver, no en las opciones: contenido.py lo
+    # necesita para comparar contra el Figma mobile
+    opciones = dict(opciones, dispositivo=getattr(driver, "dispositivo", None) or opciones.get("dispositivo"),
+                    escenario=getattr(usuario, "escenario", None) or opciones.get("escenario"))
+    if opciones["escenario"] == "todos":
+        opciones["escenario"] = None
     estado = {"camino": [], "cumplido": False, "revisados": set(), "opciones": opciones}
     capturado = {}
 
@@ -1134,31 +1722,65 @@ def run(driver, usuario, opciones):
             log.fail("Excepcion en %s: %s" % (log.actual().seccion or "inicio",
                                               str(e).strip().split("\n")[0]))
         finally:
+            juntar_eventos(driver, estado)
             try:
                 driver.page.screenshot(path=os.path.join(obs.dir, "final.png"), full_page=True)
             except Exception:
                 pass
         if opciones.get("dejar_abierto"):
             mantener_abierto(driver, obs, opciones)
+            juntar_eventos(driver, estado)
 
     def al_parar(obs):
+        try:
+            with open(os.path.join(obs.dir, "red_completa.jsonl"), "w", encoding="utf-8") as fh:
+                for item in red:
+                    fh.write(json.dumps(item, ensure_ascii=False) + "\n")
+        except Exception as e:
+            log.warning("No se pudo escribir red_completa.jsonl: %s" % e)
         validar_servicios(obs, estado)
+        try:
+            revisar_analitica(obs, estado)
+        except Exception as e:
+            log.warning("No se pudo revisar la analitica: %s" % str(e).strip().split("\n")[0])
+        escenario = opciones.get("escenario")
+        if escenario:
+            try:
+                esc.revisar(escenario, obs, estado)
+            except Exception as e:
+                log.fail("Excepcion al revisar el escenario: %s" % str(e).strip().split("\n")[0])
+            # solo el caso que creo esta corrida (validate), nunca uno previo
+            creado = id_caso(obs) if any(
+                "/request/validate" in r["url"] for p in obs.pasos for r in p["requests"]) else None
+            if opciones.get("dejar_caso"):
+                log.seccion("cierre")
+                log.info("--dejar-caso: el caso %s queda abierto" % (creado or "-"))
+            else:
+                esc.cerrar_caso(creado)
         comparar_contenido(obs, opciones, estado)
         armar_validador(obs, usuario, opciones, estado)
 
+    datalayer.install(driver)       # antes del Onboarding: todo el dataLayer del recorrido
+    red = []
+    grabar_red_completa(driver, red)
     hp.capturar(driver, usuario, opciones, "e2e", pasos, al_parar)
     obs = capturado.get("obs")
     v = getattr(obs, "validador", None)
     if v:
         imprimir_veredicto(v, obs.dir)
-        FILAS.append(dict({k: v[k] for k in ("documento", "veredicto", "llego_a", "caso", "conteo")},
+        FILAS.append(dict({k: v[k] for k in ("documento", "veredicto", "llego_a", "caso", "conteo",
+                                             "escenario")},
                           reporte=os.path.join(obs.dir, "reporte.html")))
 
 
 def al_terminar(_opciones):
-    if len(FILAS) < 2:
+    if len(FILAS) < 2 and not esc.SIN_DATA and not any(f.get("escenario") for f in FILAS):
         return
-    print("\n=== Validador por cedula")
+    print("\n=== Validador por %s" % ("escenario" if any(f.get("escenario") for f in FILAS)
+                                     or esc.SIN_DATA else "cedula"))
     for f in FILAS:
-        print("  %-14s %-20s llego a %-24s %s  %s"
-              % (f["documento"], f["veredicto"], f["llego_a"], f["caso"] or "-", f["reporte"]))
+        print("  %-13s %-14s %-20s llego a %-24s %s  %s"
+              % (f.get("escenario") or "-", f["documento"], f["veredicto"], f["llego_a"],
+                 f["caso"] or "-", f["reporte"]))
+    for nombre, motivo in esc.SIN_DATA:
+        print("  %-13s %-14s %-20s %s" % (nombre, "-", "SIN DATA", motivo))

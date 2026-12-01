@@ -1,0 +1,70 @@
+meta {
+  name: Configurar oferta (Offer config)
+  type: http
+  seq: 11
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/1/request/offer-config
+  body: json
+  auth: inherit
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "335337",
+    "producto": {
+      "idProducto": "1",
+      "nombreProducto": "LIBRE_INVERSION",
+      "idAjusteOferta": null
+    },
+    "oferta": {
+      "cuotaFija": true,
+      "valorCuota": 162284.82,
+      "montoOferta": 3000000,
+      "plazoMeses": 30,
+      "valorFGA": 71400,
+      "valorFGADiferido": 0,
+      "valorDesembolso": 3000000,
+      "valorDeuda": 3071400,
+      "valorSeguros": 9504.82,
+      "tasaNMV": 0.0168,
+      "tasaEA": 22.19266
+    },
+    "obligacionesFinancieras": [],
+    "remanente": null,
+    "desembolso": {
+      "codigoEntidad": "8090c512-a71c-4736-a49f-9f27334611c8",
+      "nombreEntidad": "VANTAGE THE FINANCE PRACTICE SAS",
+      "tipoCuenta": "ahorros",
+      "numeroCuenta": "30000000",
+      "titularidad": true
+    },
+    "debitoAutomatico": {
+      "autorizaDebito": false,
+      "cuentaDebito": null,
+      "codigoEntidad": null,
+      "nombreEntidad": null,
+      "tipoCuenta": null,
+      "numeroCuenta": null,
+      "titularidad": null
+    },
+    "datosPep": {
+      "manejaRecursosPublicos": false,
+      "ejercePoderPolitico": false,
+      "reconocimientoPublico": false
+    },
+    "aceptacion": {
+      "autorizaFirmaDocumentos": true
+    }
+  }
+}
+
+settings {
+  encodeUrl: false
+  forwardAuthorizationHeader: false
+}

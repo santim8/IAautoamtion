@@ -1,0 +1,77 @@
+meta {
+  name: Request Check Cupo[QA]
+  type: http
+  seq: 41
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/2/request/check
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "tipo": "CO1C",
+    "numero": "1015418260"
+  }
+}
+
+script:pre-request {
+  const { data: apigee } = await axios.post(
+    'https://colsubsidio-test.apigee.net/oauth/client_credential/accesstoken?grant_type=client_credentials',
+    'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
+    { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+  );
+  
+  const { data: ciam } = await axios.post(
+    'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
+    {
+      "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+      "cliente": {
+        "nombres": "Diego",
+        "apellidos": "Buitrago",
+        "telefono": "+573043760558",
+        "correo": "correo@ejemplo.com",
+        "documento": { "tipo": "2", "numero": "878787878" }
+      },
+      "empresa": { "documento": { "tipo": "", "numero": "" } },
+      "sesion": { "tiempoSegundos": 7200 },
+      "tipoMarketing": "B2C",
+      "credenciales": { "gigyaApiKey": "4_8iVHMwS2exdEd0YQvlfe-g" }
+    },
+    {
+      headers: {
+        'authorization': `Bearer ${apigee.access_token}`,
+        'content-type': 'application/json',
+        'x-api-key': '816a9aa1-bbe9-4878-bce9-839d4448a2b4'
+      }
+    }
+  );
+  
+  req.setHeader("authorization", ciam.access_token);
+}
+
+docs {
+  Retoma de Cupo en QA (front dev.colsubsidio.com, back platform-test-external): el caso en curso de la
+  cedula, si hay. Solo lee. Path 2 = Cupo (el de Consumo es Request Check Consumo[QA], path 1).
+  Body sin idProducto y sin envoltorio documento. El token CIAM es el dummy del pre-request: el servicio
+  toma la cedula del body, no del token.
+  
+  200 = caso en curso en consultarCaso (idCaso, estado, pasoPendiente, noveltyType, datosAdicionales).
+  pasoPendiente -> pantalla: REQUEST_DATA informacion-personal; DECISION_ENGINE_START, LOADING_OFFER y
+  OFFER_CONFIG_RESULT personalizacion-oferta; LOADING y BIOMETRY_START biometria; WAITING_FOR_ACTIVATION fin.
+  estado CASE_IN_PROGRESS_PROMOTER = caso de Backoffice (el validate de Cupo responde 409).
+  404 = sin caso; en QA llega como pagina HTML de CloudFront ("Error 404 - Pagina No Encontrada").
+  
+  Para saber si la ruta esta viva: sin numero en el body responde 400 JSON LRMGR0001 "numero no debe estar vacio".
+  
+  Medido el 18/11 en QA: 404 (sin caso) con 1015418260, 1000000001, 1030533215, 80057089, 79152092,
+  41336668, 52335676 y 1000000004. La cedula por defecto, 1015418260, tiene el caso 319542 de Backoffice
+  caducado sin fecha de finalizacion: el validate de Cupo le da 409 CASE_IN_PROGRESS_PROMOTER, pero la
+  retoma no lo ve (404).
+}

@@ -1,0 +1,56 @@
+meta {
+  name: 03 Informacion personal (request-data)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/request-data
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoCupo}}",
+    "tipoSolicitud": "{{tipoSolicitudCupo}}",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "tipoAfiliacion": "D",
+    "datosPersona": {
+      "contacto": {
+        "correo": "test@example.com",
+        "telefono": "3001234567",
+        "canalNotificaciones": "mensaje_texto"
+      },
+      "datosFinancieros": {
+        "salario": "3000000",
+        "preguntaIngresosAdicionales": false,
+        "otrosIngresosLaborales": "3000000"
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  Paso 1 de 4: contacto e ingresos sobre el caso de {{idCasoCupo}}. Bizagi confirma REQUEST_DATA
+  por el socket. CAMBIA EL CASO.
+  Body = el que manda el front de QA (23/11, caso 330711).
+  - tipoAfiliacion: el de SAP (datosAdicionales.tipoAfiliacion): D, I, P o F.
+  - Con campaña el front agrega "codigoCampana": "<GESTION_DOCUMENTAL>" (1 preaprobado, 2 en firme).
+  - Ingresos: cuándo los valida el back depende de tipoSolicitud y codigoCampana; el contacto
+    es obligatorio siempre. Sin salario en originación: 400 LRMGR0004 (D) / LRMGR0006 (I).
+  - Antes del 25/09 el body llevaba datosPersonales.estadoCivil e ingresosAdicionales; el front
+    ya no los manda.
+  Expected: 202 (guardarDatosPersona.idCaso).
+}

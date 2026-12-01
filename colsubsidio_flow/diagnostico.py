@@ -36,7 +36,7 @@ import validaciones_api as va  # noqa: E402
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = va.BASE_EXT + "/loans/req-mgr/external/v1"
-ID_PRODUCTO = {"libre-inversion": "1", "mujeres": "72"}
+ID_PRODUCTO = {"libre-inversion": "1", "mujeres": "72", "compra-de-cartera": "2"}
 TIPO_BIZAGI = {"CO1C": "CC", "CO1E": "CE"}
 _bizagi_lock = threading.Lock()
 _bizagi = None
@@ -91,8 +91,11 @@ def _con_bizagi(fn, *a):
 class Diagnostico:
     def __init__(self, producto, tipo, numero, nit=None, slug="libre-inversion",
                  espera=300, intervalo=20, dejar_caso=False, monto=3000000, plazo=24,
-                 auth=None, log=print, hasta="request-data"):
+                 auth=None, log=print, hasta="request-data", campana=False,
+                 condicion_medica=False):
         self.hasta = hasta
+        self.campana, self.condicion_medica = campana, condicion_medica
+        self.campana_enviada = None
         self.producto, self.tipo, self.numero, self.nit = producto, tipo, numero, nit
         self.slug, self.espera, self.intervalo = slug, espera, intervalo
         self.dejar_caso, self.monto, self.plazo = dejar_caso, monto, plazo
@@ -135,14 +138,43 @@ class Diagnostico:
         r = _con_bizagi(lambda bz: bz.casos_que_bloquean(tipo, self.numero))
         return r if isinstance(r, list) else []
 
+    def campana_del_flujo(self):
+        """La campaña que el front manda en validate (useCheckCampaign): GET externo de
+        campañas, solo las del subproducto del flujo y vigentes, la primera, en el formato
+        de toCampaignData."""
+        sub = ID_PRODUCTO[self.slug] if self.producto == "consumo" else "54"
+        url = va.BASE_EXT + "/loans/eligibility/external/v1/campaigns/%s/%s" % (
+            "1" if self.tipo == "CO1C" else "2", self.numero)
+        st, cu = self.llamar("campaigns", "GET", url, reintentos=2)
+        hoy = time.strftime("%Y%m%d")
+        lista = (cu.get("campanas") or []) if st == 200 and isinstance(cu, dict) else []
+        for c in lista:
+            vig = str(c.get("FECHA_VIGENCIA") or "")
+            if str(c.get("SUBPRODUCTO")) == sub and len(vig) == 8 and vig >= hoy:
+                return {"gestionDocumental": str(c.get("GESTION_DOCUMENTAL")),
+                        "fechaVigencia": "%s-%s-%s" % (vig[:4], vig[4:6], vig[6:]),
+                        "monto": str(c.get("MONTO")), "nombreProducto": c.get("PRODUCTO")}, c
+        self.log("campaigns -> %s: sin campaña vigente del subproducto %s" % (st, sub))
+        return None, None
+
     def validate(self):
         body = {"canalOrigen": "WEB", "documento": {"tipo": self.tipo, "numero": self.numero}}
         if self.producto == "consumo":
-            body.update({"grupoProducto": "CONSUMO", "idProducto": "1", "politicasConsumo": {
-                "preguntaDeclaracionAsegurabilidad": False,
+            # el front manda el subproducto del slug (getConsumoProductIdBySlug): Mujeres = 72
+            body.update({"grupoProducto": "CONSUMO", "idProducto": ID_PRODUCTO.get(self.slug, "1"),
+                         "politicasConsumo": {
+                "preguntaDeclaracionAsegurabilidad": bool(self.condicion_medica),
                 "aceptacionDeclaracionAsegurabilidad": True, "aceptacionPoliticas": True}})
         else:
             body.update({"grupoProducto": "CUPO", "tipoSolicitud": "1"})
+        if self.campana:
+            info, cruda = self.campana_del_flujo()
+            if info:
+                body["informacionCampanas"] = info
+                self.campana_enviada = cruda
+                self.log("campaña enviada: GD %s, libranza %s, monto %s, vigencia %s" % (
+                    info["gestionDocumental"], cruda.get("LIBRANZA_SN"), info["monto"],
+                    info["fechaVigencia"]))
         st, cu = self.llamar("validate", "POST", self.base + "/validate", body, reintentos=3)
         self.log("validate -> %s %s" % (st, _texto(cu, 200)))
         if st == 202 and isinstance(cu, dict):
@@ -152,7 +184,7 @@ class Diagnostico:
     def esperar_request_data(self):
         body = {"tipo": self.tipo, "numero": self.numero}
         if self.producto == "consumo":
-            body["idProducto"] = "1"
+            body["idProducto"] = ID_PRODUCTO.get(self.slug, "1")
         fin = time.time() + self.espera
         ultimo = None
         while time.time() < fin:
@@ -168,6 +200,14 @@ class Diagnostico:
                 self.pasos.append({"paso": "check", "hora": _hora(), "status": st,
                                    "segundos": None, "request": body, "response": cu})
                 self.check = cu["consultarCaso"]
+                if paso not in ("LOADING", "VALIDATION"):
+                    da = self.check.get("datosAdicionales") or {}
+                    self.log("datosAdicionales: tipoAfiliacion %s, modalidad %s, empresas %s, "
+                             "campaña %s, parametrosCalculo %s" % (
+                                 da.get("tipoAfiliacion"), da.get("modalidad"),
+                                 [(e.get("identificacionEmpresa"), e.get("nombreEmpresa"))
+                                  for e in da.get("empresas") or []],
+                                 da.get("informacionCampanas"), da.get("parametrosCalculo")))
                 if paso == "REQUEST_DATA":
                     return True
                 if paso not in ("LOADING", "VALIDATION"):
@@ -199,7 +239,15 @@ class Diagnostico:
         act = ", ".join(act) if isinstance(act, list) else act
         return "%s / %s (%s)" % (f["proceso"], act, f["estado"])
 
+    def _afiliacion(self):
+        return ((self.check or {}).get("datosAdicionales") or {}).get("tipoAfiliacion") or "D"
+
     def _empresa(self):
+        """NIT como lo manda el front (getCompanyNit): solo el dependiente elige empresa.
+        A I, P y F el front les oculta el campo y manda "" al simulador; el back de
+        request-data rechaza `empresa` para ellos (ConsumerRequestDataValidator)."""
+        if self._afiliacion() != "D":
+            return ""
         da = (self.check or {}).get("datosAdicionales") or {}
         emp = (da.get("empresas") or [{}])[0].get("identificacionEmpresa")
         return emp or self.nit
@@ -213,22 +261,29 @@ class Diagnostico:
         return st, cu
 
     def request_data(self):
-        da = (self.check or {}).get("datosAdicionales") or {}
-        afil = da.get("tipoAfiliacion") or "D"
+        afil = self._afiliacion()
         contacto = {"correo": "test%s@example.com" % self.numero[-4:], "telefono": "3001234567"}
         if self.producto == "consumo":
             contacto["canalNotificaciones"] = "mensaje_texto"
+            # RequestDataValidator del back: otrosIngresosLaborales solo se acepta con D
+            # (P, I y F dan LRMGR0019/0005/0020 "Campo no aceptable").
+            # I y F exigen actividad y origen del ingreso principal (INDEPENDENT_ACTIVITY_FIELDS;
+            # sin ellos F da 500 LRM0001 "Campo obligatorio cuando affiliationType es F: ").
+            financieros = {"salario": "3000000", "preguntaIngresosAdicionales": False}
+            if afil == "D":
+                financieros["otrosIngresosLaborales"] = "3000000"
+            elif afil in ("I", "F"):
+                financieros["actividadPrincipalIndependiente"] = "rentas_capital"
+                financieros["origenEspecificoIndependiente"] = "arriendo_inmuebles"
+            consumo = {"destinoCredito": "vivienda", "valorSolicitado": self.monto,
+                       "plazoSolicitado": self.plazo, "aceptacionPreCalculo": True}
+            if self._empresa():
+                consumo = dict({"empresa": self._empresa()}, **consumo)
             body = {"idCaso": self.caso, "idProducto": ID_PRODUCTO.get(self.slug, "1"),
                     "documento": {"tipo": self.tipo, "numero": self.numero},
                     "tipoAfiliacion": afil,
-                    "datosPersona": {"contacto": contacto, "datosFinancieros": {
-                        "salario": "3000000", "preguntaIngresosAdicionales": False,
-                        "otrosIngresosLaborales": "3000000"}},
-                    "datosSolicitudConsumo": {"empresa": self._empresa(),
-                                              "destinoCredito": "vivienda",
-                                              "valorSolicitado": self.monto,
-                                              "plazoSolicitado": self.plazo,
-                                              "aceptacionPreCalculo": True}}
+                    "datosPersona": {"contacto": contacto, "datosFinancieros": financieros},
+                    "datosSolicitudConsumo": consumo}
         else:
             body = {"idCaso": self.caso, "tipoSolicitud": "1",
                     "documento": {"tipo": self.tipo, "numero": self.numero},
@@ -247,7 +302,7 @@ class Diagnostico:
     def _check(self):
         body = {"tipo": self.tipo, "numero": self.numero}
         if self.producto == "consumo":
-            body["idProducto"] = "1"
+            body["idProducto"] = ID_PRODUCTO.get(self.slug, "1")
         st, cu = self.llamar("check", "POST", self.base + "/check", body, timeout=60,
                              reintentos=2, guardar=False)
         caso = (cu.get("consultarCaso") or {}) if st == 200 and isinstance(cu, dict) else {}
@@ -302,6 +357,30 @@ class Diagnostico:
         return "SIN OFERTA", "motor %s; check %s; offer %s %s; %s" % (
             st, ultimo, st_o, _texto(cu_o, 200), donde)
 
+    def esperar_oferta(self, espera=240):
+        """Sin arrancar el motor (ya lo arrancó Bizagi): espera que salga de LOADING_OFFER
+        y pide la oferta."""
+        fin, ultimo = time.time() + espera, None
+        while time.time() < fin:
+            st_c, cu_c, caso = self._check()
+            paso = caso.get("pasoPendiente") if caso else ("404" if st_c == 404 else st_c)
+            if paso != ultimo:
+                self.log("check -> %s %s" % (st_c, paso))
+                ultimo = paso
+            if paso not in ("DECISION_ENGINE_START", "LOADING_OFFER", "LOADING"):
+                break
+            time.sleep(self.intervalo)
+        url_oferta = va.BASE_EXT + "/loans/loan-offer/external/v1/product/%s/request/offer/%s" % (
+            self.id_producto_api, self.caso)
+        st_o, cu_o = self.llamar("offer", "GET", url_oferta, reintentos=2)
+        self.log("offer -> %s %s" % (st_o, _texto(cu_o, 300)))
+        self.leer_bizagi()
+        if st_o == 200:
+            return "OK HASTA OFERTA", "check %s; oferta %s" % (ultimo, _texto(cu_o, 250))
+        return ("MOTOR SIN RESPUESTA" if ultimo == "LOADING_OFFER" else "SIN OFERTA",
+                "check %s; offer %s %s; %s" % (ultimo, st_o, _texto(cu_o, 200),
+                                               self.actividad_trabada() or ""))
+
     def cancelar(self):
         if not self.caso or self.dejar_caso:
             return None
@@ -342,6 +421,16 @@ class Diagnostico:
                 self.detalle = "%s %s" % (st, _texto(cu, 300))
                 return self
             llego = self.esperar_request_data()
+            paso = (self.check or {}).get("pasoPendiente")
+            if not llego and paso in ("DECISION_ENGINE_START", "LOADING_OFFER",
+                                      "OFFER_CONFIG_RESULT"):
+                # Oferta en firme: Bizagi se salta información personal y va al motor.
+                self.veredicto = "SALTA A %s" % paso
+                self.detalle = "sin pasar por REQUEST_DATA"
+                if self.hasta == "oferta":
+                    v, d = self.esperar_oferta()
+                    self.veredicto, self.detalle = "%s; %s" % (self.veredicto, v), d
+                return self
             if not llego:
                 self.leer_bizagi()
                 paso = (self.check or {}).get("pasoPendiente")
@@ -366,12 +455,18 @@ class Diagnostico:
             if st not in (200, 202):
                 self.veredicto = "REQUEST-DATA FALLA"
                 self.detalle = "%s %s" % (st, _texto(cu, 300))
-            elif sim and sim[0] != 200:
+            elif sim and sim[0] != 200 and self.hasta != "oferta":
                 self.veredicto = "SIMULADOR FALLA"
                 self.detalle = "quota-simulation %s %s; request-data %s" % (
                     sim[0], _texto(sim[1], 250), st)
             elif self.hasta == "oferta":
+                # Con --hasta oferta sigue al motor aunque falle el simulador (request-data
+                # ya lo acepto): asi se sabe si el motor responde. El front si se queda ahi.
                 self.veredicto, self.detalle = self.motor_y_oferta()
+                if sim and sim[0] != 200:
+                    self.veredicto += " (SIMULADOR FALLA)"
+                    self.detalle = "quota-simulation %s %s; %s" % (
+                        sim[0], _texto(sim[1], 200), self.detalle)
             else:
                 self.veredicto = "OK"
                 self.detalle = "llego a REQUEST_DATA y request-data respondio %s" % st
@@ -447,6 +542,23 @@ def leer_archivo(ruta):
     return pares
 
 
+def revisar_tasas(ignorar=False, log=print):
+    """Antes de crear casos de Consumo: el servicio de tasas que consulta Bizagi en
+    "Tasas por Empleador". Si falla, Bizagi termina Tasas en "Fin por reintentos" y
+    cierra el caso (27/11, caso 335050). Devuelve True si se puede seguir."""
+    ok, st, texto = va.tasas_producto("1")
+    log("Servicio de tasas (Apigee tasas/numero/productos/1): %s" % (
+        "OK" if ok else "FALLA %s %s" % (st, texto)))
+    if ok:
+        return True
+    if ignorar:
+        log("  -> sigo igual (--ignorar-tasas): Bizagi va a terminar Tasas en 'Fin por reintentos'.")
+        return True
+    log("  -> No creo casos: con las tasas caidas Bizagi cierra el caso de Consumo. "
+        "Usa --ignorar-tasas para crearlos igual.")
+    return False
+
+
 def main(argv=None):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -472,7 +584,15 @@ def main(argv=None):
     ap.add_argument("--hasta", choices=("request-data", "oferta"), default="request-data",
                     help="oferta: despues de request-data arranca el motor "
                          "(decision-engine/start), espera el paso y pide la oferta")
+    ap.add_argument("--campana", action="store_true",
+                    help="manda en validate la campaña vigente del subproducto, como el front")
+    ap.add_argument("--condicion-medica", action="store_true",
+                    help="politicas: responde Si a la condicion medica (asegurabilidad)")
+    ap.add_argument("--ignorar-tasas", action="store_true",
+                    help="Consumo: crear los casos aunque el servicio de tasas de Apigee falle")
     args = ap.parse_args(argv)
+    if args.producto == "consumo" and not revisar_tasas(args.ignorar_tasas):
+        return 2
 
     trabajos = [(_doc(d), args.nit) for d in args.documento]
     for item in args.lote:          # 123, 123:NIT, CC:123 o CC:123:NIT
@@ -491,7 +611,8 @@ def main(argv=None):
     auth = {"Authorization": va.token_ciam()}
     diags = [Diagnostico(args.producto, t, n, nit=nit, slug=args.slug, espera=espera,
                          intervalo=args.intervalo, dejar_caso=args.dejar_caso,
-                         monto=args.monto, plazo=args.plazo, auth=auth, hasta=args.hasta)
+                         monto=args.monto, plazo=args.plazo, auth=auth, hasta=args.hasta,
+                         campana=args.campana, condicion_medica=args.condicion_medica)
              for (t, n), nit in trabajos]
     print("Diagnostico de %s en QA: %d cedula(s), espera %ss" % (args.producto, len(diags), espera))
     bizagi()     # abre la sesion antes de los hilos

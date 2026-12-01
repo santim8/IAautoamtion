@@ -1,0 +1,11 @@
+{
+  "version": "1",
+  "name": "Creditos - Cupo y Consumo",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git",
+    "data",
+    "importar"
+  ]
+}

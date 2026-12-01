@@ -38,6 +38,9 @@ DRUPAL = ("https://platform-test-external.colsubsidio.com/loans-cert-admin-solic
           "/api_creditos/parametros")
 CONTENIDO = {"consumo": "politicas/consumo", "cupo": "politicas/cupo_credito"}
 FORMULARIO = {"consumo": "v2/forms/politicas_consumo", "cupo": "v2/forms/politicas_cupo"}
+# "producto" del evento 1A (analitica/modelo_de_datos[politicas].json).
+PRODUCTO_1A = {"consumo": "consumo", "cupo": "cupo_credito"}
+ESPERA_PESTANA_MS = 20000
 # El switch pregunta_<x> es duenio de check_afirmativo_<x> y check_negativo_<x>
 # (policiesContentMapper.ts).
 SI, NO = "true", "false"
@@ -153,9 +156,15 @@ def probar_enlaces_clic(pagina, driver, producto):
         check(destino == "_blank", "'%s' abre en pestana nueva (target=_blank)" % texto,
               "target=%r%s" % (destino, ": todos los documentos se abren en la misma pestana "
                                "secundaria" if destino == "about:blank" else ""))
-        with driver.context.expect_page(timeout=10000) as info:
-            pagina.pulsar(enlace)
-        nueva = info.value
+        try:
+            with driver.context.expect_page(timeout=ESPERA_PESTANA_MS) as info:
+                pagina.pulsar(enlace)
+            nueva = info.value
+        except Exception as e:
+            # una pestana que no abre es un FAIL de este enlace, no de toda la prueba
+            log.fail("Clic en '%s' abre el documento en pestana nueva -- no abrio en %d s: %s"
+                     % (texto, ESPERA_PESTANA_MS // 1000, str(e).strip().split("\n")[0]))
+            continue
         try:
             nueva.wait_for_load_state("load", timeout=20000)
         except Exception:
@@ -169,7 +178,8 @@ def probar_enlaces_clic(pagina, driver, producto):
                    if isinstance(e.get("payload"), dict) and e["payload"].get("link_text") == texto]
         if check(bool(eventos), "Analitica 1A del clic en '%s'" % texto):
             ultimo = eventos[-1]
-            check(ultimo.get("producto") == producto, "1A con producto %s" % producto,
+            esperado = PRODUCTO_1A[producto]
+            check(ultimo.get("producto") == esperado, "1A con producto %s" % esperado,
                   "eventName=%s producto=%s" % (ultimo.get("eventName"), ultimo.get("producto")))
 
 

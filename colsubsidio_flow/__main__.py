@@ -14,10 +14,28 @@
   python -m colsubsidio_flow e2e [--documento CC:123] [--slug mujeres|--entrada cupo]
                                 [--hasta politicas|informacion-personal|...|fin] [--rapido]
                                 [--dejar-abierto] [--lento 500]
+  python -m colsubsidio_flow e2e --escenario originacion|preaprobado|en-firme|aumento|reactivacion|todos
+                                [--documento CC:123] [--rapido] [--headless] [--dejar-caso]
+                                (Cupo en QA por escenario: ver escenarios_cupo.py)
+  python -m colsubsidio_flow mock-e2e [--documento CC:123]   (Cupo normal sin novedad)
+                                     [--mock-monto 5000000]
+  python -m colsubsidio_flow mock-e2e-consumo [--documento CC:123]
+                                     [--slug libre-inversion|mujeres|compra-de-cartera]
+                                     [--mock-variante validate.ws=AGE_OUT_OF_RANGE]
+                                     [--mock-retoma LOADING_OFFER] [--mock-delays 200,300,1000]
+  python -m colsubsidio_flow mock-oferta-consumo [--documento CC:123] [--headless]
+  python -m colsubsidio_flow mock-limites-consumo --documento CC:123 --slug compra-de-cartera
+                                     [--mock-limites 1750905,26263575,6,72]
+                                     [--escenarios base,extraprima,nolibranza,errores,motor]
+                                     [--capturas DIR]   (oferta de Libre Inversion, HU 227147)
+  python -m colsubsidio_flow.mock_sin_sesion [--headless]   (pruebas del mock sin login)
   python -m colsubsidio_flow diagnostico consumo|cupo --documento CC:123 [--nit N]
                                      [--lote 123:NIT 456:NIT] [--archivo nits.csv]
                                      (solo API: validate, check, Bizagi, request-data,
                                       cancela; ver diagnostico.py)
+  python -m colsubsidio_flow request-data-bizagi --escenario libre-inversion:CC:123 ...
+                                     [--caso N --body body.json]
+                                     (lo enviado en request-data vs lo que queda en Bizagi)
 
 Sin --documento corre todas las cedulas del data provider del test (o del
 --grupo indicado), una tras otra, cada una con su navegador. La clave sale de
@@ -38,6 +56,7 @@ from .core import reporte
 from .core.driver import Driver
 from .data import data_provider as dp
 from .pages import LoginCreditoPage
+from .escenarios_cupo import ORDEN as ESCENARIOS_CUPO
 from .tests import TESTS
 from .tests.e2e_test import PANTALLAS as PANTALLAS_E2E
 
@@ -95,9 +114,26 @@ def esperar_enter():
 
 def cmd_correr(args):
     modulo = TESTS[args.test]
+    if args.escenario:
+        # los escenarios son de Cupo en QA (dev.colsubsidio.com = --ambiente cert) hasta fin
+        args.entrada = "cupo"
+        args.ambiente = args.ambiente or "cert"
+        args.hasta = args.hasta or "fin"
+        if args.escenario == "todos" and args.documento:
+            print("--escenario todos busca una cedula por escenario: no va con --documento")
+            return 2
+        for u in args.documento or []:
+            u.escenario = args.escenario
     if args.conectar and not args.documento:
         # el documento es el de la sesion abierta; el test lo lee del token
         usuarios = [dp.Usuario("CC", "sesion", "sesion del puerto %d" % args.conectar)]
+    elif args.escenario and not args.documento and hasattr(modulo, "usuarios_para"):
+        usuarios = modulo.usuarios_para({"escenario": args.escenario})
+        if not usuarios:
+            if hasattr(modulo, "al_terminar"):
+                modulo.al_terminar({})
+            print("Ningun escenario tiene cedula que cumpla: no se corre nada.")
+            return 1
     else:
         usuarios = args.documento or dp.grupo(args.grupo or modulo.DATA_PROVIDER)
         if args.documento:
@@ -114,9 +150,16 @@ def cmd_correr(args):
         return 2
     opciones = {"hasta_login": args.hasta_login, "entrada": args.entrada, "slug": args.slug,
                 "base": args.base, "ambiente": args.ambiente, "espera": args.espera, "sin_biometria": args.sin_biometria,
+                "sin_prevalidar": args.sin_prevalidar, "suplir_check": args.suplir_check,
                 "sesion": args.sesion, "conectar": args.conectar, "respuesta": args.respuesta,
                 "continuar": args.continuar, "directo": args.directo, "hasta": args.hasta,
-                "rapido": args.rapido, "dejar_abierto": args.dejar_abierto}
+                "rapido": args.rapido, "dejar_abierto": args.dejar_abierto,
+                "mock_variante": args.mock_variante, "mock_delays": args.mock_delays,
+                "mock_afiliado": args.mock_afiliado, "mock_retoma": args.mock_retoma,
+                "mock_monto": args.mock_monto, "mock_limites": args.mock_limites,
+                "escenarios": args.escenarios,
+                "escenario": args.escenario, "dejar_caso": args.dejar_caso,
+                "ajustar": args.ajustar}
     necesita_clave = getattr(modulo, "necesita_clave", lambda _o: True)
     if not args.hasta_login and necesita_clave(opciones):
         pedir_claves(usuarios, args.clave)
@@ -168,6 +211,9 @@ def main(argv=None):
     if argv[:1] == ["diagnostico"]:
         from . import diagnostico           # solo API, sin navegador
         return diagnostico.main(argv[1:])
+    if argv[:1] == ["request-data-bizagi"]:
+        from . import request_data_bizagi   # solo API: body de request-data vs caso de Bizagi
+        return request_data_bizagi.main(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m colsubsidio_flow",
                                  description="Tests UI de solicitud de credito (puerto de colsubsidioFramework)")
     sub = ap.add_subparsers(dest="comando", required=True)
@@ -233,11 +279,51 @@ def main(argv=None):
                             "por validaciones (cookie validationsSuccess)")
         p.add_argument("--sin-biometria", action="store_true",
                        help="login-credito/e2e: no llamar biometria por API")
-        p.add_argument("--hasta", choices=PANTALLAS_E2E[1:], default="politicas",
-                       help="e2e: pantalla donde se detiene, sin tocar nada en ella. Mas alla "
-                            "de politicas pulsa Continuar (CREA EL CASO en Bizagi)")
+        p.add_argument("--sin-prevalidar", action="store_true",
+                       help="e2e: no revisar antes que la cedula cumpla (front, SAP interna "
+                            "de Bizagi y sin caso en curso); con la revision, la que no cumple "
+                            "no corre")
+        p.add_argument("--suplir-check", action="store_true",
+                       help="e2e: antes de Continuar en politicas pone a mano las cookies que "
+                            "el middleware arma con /request/check (userAffiliationType de SAP, "
+                            "quotaUpdateVariant de ASCARD). Workaround de QA (5/11): esa ruta da "
+                            "404 y sin ellas request-data da 400 y la oferta '¡Lo sentimos!'")
+        p.add_argument("--hasta", choices=PANTALLAS_E2E[1:], default=None,
+                       help="e2e: pantalla donde se detiene, sin tocar nada en ella (default "
+                            "politicas; mock-e2e: fin). Mas alla de politicas pulsa Continuar "
+                            "(CREA EL CASO en Bizagi, salvo con el mock)")
         p.add_argument("--rapido", action="store_true",
                        help="e2e: en politicas solo marca y sigue (sin las pruebas de 225427)")
+        p.add_argument("--mock-variante", action="append", metavar="ENDPOINT[.ws|.delay]=VALOR",
+                       help="mock-e2e: respuesta del mock, p. ej. ascard=VALIDATION_ERROR:"
+                            "CARD_STATUS, validate.ws=AGE_OUT_OF_RANGE, getOffer=http404; se "
+                            "puede repetir")
+        p.add_argument("--mock-delays", metavar="HTTP,WS,BIO",
+                       help="mock-e2e: delays del mock en ms, p. ej. 200,300,1000")
+        p.add_argument("--mock-afiliado", choices=("D", "I", "F", "P"),
+                       help="mock-e2e: tipo de trabajador del escenario")
+        p.add_argument("--mock-monto", type=int, metavar="PESOS",
+                       help="mock-e2e: monto aprobado de la oferta de Cupo")
+        p.add_argument("--mock-limites", metavar="VMIN,VMAX,PMIN,PMAX",
+                       help="mock de Consumo: limites de valor (pesos) y plazo (meses) del "
+                            "escenario, p. ej. 1750905,26263575,6,72 (Figma de Compra de Cartera)")
+        p.add_argument("--mock-retoma", metavar="PASO",
+                       help="mock-e2e: caso en curso en ese paso (REQUEST_DATA, LOADING, "
+                            "BIOMETRY_START, DECISION_ENGINE_START, LOADING_OFFER, "
+                            "OFFER_CONFIG_RESULT, WAITING_FOR_ACTIVATION) o 'promotor'")
+        p.add_argument("--escenarios", metavar="LISTA",
+                       help="mock-oferta-consumo: escenarios separados por coma (base, extraprima, "
+                            "nolibranza, errores, motor); por defecto todos")
+        p.add_argument("--escenario", choices=ESCENARIOS_CUPO + ("todos",),
+                       help="e2e: escenario de Cupo en QA (ver colsubsidio_flow/escenarios_cupo.py). "
+                            "Entra por Cupo, --ambiente cert y hasta fin; sin --documento elige "
+                            "la cedula en vivo, prepara la campana si hace falta, revisa lo propio "
+                            "del escenario y cancela el caso al final. 'todos' corre los cinco")
+        p.add_argument("--dejar-caso", action="store_true",
+                       help="e2e --escenario: no cancelar el caso al terminar")
+        p.add_argument("--ajustar", metavar="VALOR:PLAZO",
+                       help="e2e de Consumo: en la oferta abre 'Ajustar valor y plazo', pide ese "
+                            "valor y plazo (p. ej. 2500000:36) y sigue con la oferta ajustada")
 
     args = ap.parse_args(argv)
     if args.comando == "tests":

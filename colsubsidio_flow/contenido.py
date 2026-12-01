@@ -69,7 +69,7 @@ UMBRAL_PARECIDO = 0.75
 PARECIDO_MINIMO = 0.5       # menos que esto: el tramo no se parece a la pantalla de Figma
 MAX_AVISOS = 8              # WARN por tramo en el reporte; el resto queda en contenido.md
 # Lo que el front pinta y no es contenido del flujo.
-IGNORAR = re.compile(r"^(Modo mock activo|meses|SMMLV|[^\w]*)$", re.I)
+IGNORAR = re.compile(r"^(Modo mock activo|Mock|meses|SMMLV|[^\w]*)$", re.I)   # "Mock": la etiqueta en mobile
 # Para casar textos con [variables] o montos: [6 meses], [0,5 SMMLV] o un
 # monto en $, [3] y el nombre del usuario ([User name]).
 MESES = r"\d+\s*meses"
@@ -347,11 +347,22 @@ def comparables(pantalla):
 
 
 # -- comparar un tramo
+def sin_panel_mock(lineas):
+    """Sin el "Panel del mock" (WebSocket, Envio de mensajes...) que el modo
+    mock pinta al final de la pagina cuando queda abierto."""
+    for i, linea in enumerate(lineas):
+        if normal(linea) == "Panel del mock":
+            return lineas[:i]
+        if "Panel del mock" in (linea or ""):      # texto de una sola linea (corridas viejas)
+            return lineas[:i] + [linea.split("Panel del mock")[0]]
+    return lineas
+
+
 def pagina_de(tramo):
     """Lineas normalizadas de lo que se veia: el texto de la pantalla (por
     lineas si el E2E las guardo) y lo que no sale en el texto: etiquetas,
     placeholders, opciones de las listas, botones y enlaces."""
-    lineas = tramo.get("lineas") or [tramo.get("texto") or ""]
+    lineas = sin_panel_mock(tramo.get("lineas") or [tramo.get("texto") or ""])
     vista = tramo.get("vista") or {}
     # valores: lo que ya traian los campos al anotar (Tipo de solicitud,
     # Modalidad): no sale en el texto de la pagina
@@ -491,8 +502,8 @@ def comparar_tramo(datos, ruta, indice, tramo, vista, todas):
                                                "parecido": round(parecido, 2)}, **origen))
                 else:
                     r["faltan"].append(dict({"figma": u["texto"], "tipo": u["tipo"]}, **origen))
-    sobran = sobrantes([normal(x) for x in tramo.get("lineas") or [tramo.get("texto")]], todas,
-                       datos["_ejemplos"])
+    sobran = sobrantes([normal(x) for x in sin_panel_mock(tramo.get("lineas") or [tramo.get("texto") or ""])],
+                       todas, datos["_ejemplos"])
     # lo que ya salio como la otra mitad de un "difiere" no se repite
     pares = [suelto(d["front"]) for d in r["difieren"]]
     r["sobran"] = [s for s in sobran if not any(suelto(s) and (suelto(s) in p or p in suelto(s))

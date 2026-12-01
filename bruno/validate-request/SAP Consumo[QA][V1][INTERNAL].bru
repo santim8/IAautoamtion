@@ -1,0 +1,53 @@
+meta {
+  name: SAP Consumo[QA][V1][INTERNAL]
+  type: http
+  seq: 44
+}
+
+post {
+  url: https://platform-test-internal.colsubsidio.com/loans/eligibility/internal/v1/affiliation-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: ecn24ysGnZ4X17cU5lX4Q9gyFvyPR7fD1DkwR7I7
+}
+
+body:json {
+  {
+    "idCaso": "564789",
+    "documento": {
+      "tipo": "CO1C",
+      "numero": "52818069"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": 1
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  SAP de Consumo en QA, servicio interno: el que llama Bizagi despues de politicas, con el caso creado.
+  Aplica todas las reglas: titularidad, vigencia, genero (72), edad, antiguedad, aporte, empresa e ingresos.
+  Pide x-api-key (api_key_card_validations de token.txt) e idCaso (sin idCaso, 400 PETB0002).
+  No crea ni toca casos: solo consulta.
+  
+  idProducto: 1 = Libre Inversion, 2 = Compra de Cartera, 72 = Mujeres.
+  Sin grupoProducto la respuesta cambia (41336668 da OK y 79212416 da aporte).
+  
+  Cedula por codigo en QA (17/11, idProducto 1):
+  - AFFILIATE_STATUS 937774
+  - INVALID_USER: no vigente 1023876310, beneficiario 29125192
+  - AGE_OUT_OF_RANGE 19246507
+  - REQUIRED_WORK_TIME_DEP 41336668, REQUIRED_WORK_TIME_IND 79212416, REQUIRED_WORK_TIME_RETIRED 1144154258
+  - Aporte 4 % 79152092; aporte 2 % independiente 1032359749, pensionado 19431979
+  - INVALID_REQUIREMENTS_SALARY_DEP 1069734918, INVALID_REQUIREMENTS_SALARY_IND 52152956
+  - Mujeres (idProducto 72): hombre 79885456 da INVALID_GENDER_REQUIREMENT_WOMEN
+  
+  Expected: 200 con resultadoValidacion.estado OK o VALIDATION_ERROR y el codigo en datosError.
+}

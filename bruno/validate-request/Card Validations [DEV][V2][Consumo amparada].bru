@@ -1,7 +1,7 @@
 meta {
   name: Card Validations [DEV][V2][Consumo amparada]
   type: http
-  seq: 31
+  seq: 32
 }
 
 post {
@@ -33,7 +33,7 @@ assert {
 docs {
   HU 225425, hallazgo V7: ASCARD en Consumo rechaza la tarjeta amparada; la HU dice "No aplica para consumo".
   20156603 tiene solo una TARJETA AMPARADA CHIP (tipo 6).
-
+  
   Medido el 26/10 en dev: VALIDATION_ERROR INVALID_REQUIREMENTS "Afiliado con cupo activo".
   El assert pide estado OK (lo que dice la HU): mientras ASCARD rechace, falla.
   Estado del hallazgo: por confirmar con PO.

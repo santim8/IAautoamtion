@@ -1,0 +1,60 @@
+meta {
+  name: Crear campana (interno)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlInterna}}/loans/eligibility/internal/v1/campaigns
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "CAMPANAS": [
+      {
+        "TIPO_ID": 1,
+        "DOCUMENTO": "{{cedulaCupo}}",
+        "SUBPRODUCTO": 54,
+        "TIPO_CAMPANA": 2,
+        "CODIGO_CAMPANA": 409,
+        "VERSION": 1,
+        "FECHA_VIGENCIA": "20261231",
+        "NOMBRE_CAMPANA": "Preaprobado cupo prueba QA",
+        "LIBRANZA_SN": "N",
+        "MONTO": 2200000,
+        "CUOTA": 0,
+        "PLAZO": 0,
+        "PLAN_DE_INTERES": 0,
+        "TASA": 0,
+        "CODIGO_DE_GARANTIA": 0,
+        "ESTADO_DE_CAMPANA": 1,
+        "GESTION_DOCUMENTAL": 1
+      }
+    ]
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  Crea una campaña para la cédula (por defecto, preaprobado de Cupo para {{cedulaCupo}}).
+  Body = el que usa escenarios_cupo.py (23/11: 1000000001 y 79301399 → 201).
+  - TIPO_ID 1 CC, 2 CE. TIPO_CAMPANA 1 Consumo, 2 Cupo. SUBPRODUCTO 54 = Cupo normal.
+  - CODIGO_CAMPANA define preaprobado o en firme (umbral en Param Store): 409 preaprobado,
+    790 en firme. GESTION_DOCUMENTAL 1 preaprobado, 2 oferta en firme.
+  - FECHA_VIGENCIA yyyyMMdd (hoy o después); NOMBRE_CAMPANA de 10 a 256 caracteres; LIBRANZA_SN
+    S/N; MONTO > 0; ESTADO_DE_CAMPANA solo 1.
+  - NIT opcional: exactamente 9 caracteres (PR 26256).
+  - 400 PETB0002 por validación; 409 PETC0001 si la campaña ya existe.
+  Ojo: el formato viejo (campanas en minúscula con tipo_id y documento afuera) ya no sirve.
+  Expected: 201.
+}

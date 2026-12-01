@@ -1,0 +1,44 @@
+meta {
+  name: 01 SAP afiliacion interno
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlInterna}}/loans/eligibility/internal/v1/affiliation-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "idCaso": "31213",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SAP interno v1. Sin idCaso: 400 PETB0002.
+  A diferencia del externo, aplica también antigüedad, aporte e ingresos.
+  Expected: 200.
+}

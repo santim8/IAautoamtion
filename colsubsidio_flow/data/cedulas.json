@@ -495,5 +495,47 @@
       "numero": "91156652",
       "nota": "retoma: caso 627400 en dev (Continuar a mano el 28/10, REQUEST_DATA); informacion-personal da 500"
     }
+  ],
+  "e2e_cupo": [
+    {
+      "tipo": "CC",
+      "numero": "52705624",
+      "nota": "Cupo nuevo sin campana, paso el E2E el 23/11",
+      "esperado": {
+        "escenario": "originacion"
+      }
+    },
+    {
+      "tipo": "CC",
+      "numero": "79301399",
+      "nota": "campana de Cupo preaprobada creada el 23/11",
+      "esperado": {
+        "escenario": "preaprobado"
+      }
+    },
+    {
+      "tipo": "CC",
+      "numero": "41336668",
+      "nota": "autorizada para novedades (ASCARD V)",
+      "esperado": {
+        "escenario": "reactivacion"
+      }
+    },
+    {
+      "tipo": "CC",
+      "numero": "79978859",
+      "nota": "campana de Cupo gestion 2 creada por el E2E de escenarios",
+      "esperado": {
+        "escenario": "en-firme"
+      }
+    },
+    {
+      "tipo": "CC",
+      "numero": "52852731",
+      "nota": "campana de Cupo gestion 1 creada por el E2E de escenarios",
+      "esperado": {
+        "escenario": "preaprobado"
+      }
+    }
   ]
 }

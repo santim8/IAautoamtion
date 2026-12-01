@@ -1,0 +1,44 @@
+meta {
+  name: 03 SIIF obligaciones
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v1/product-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "grupoProducto": "CUPO"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SIIF-OBLIGACIONES (externo v1; no hay v2). Obligaciones crudas en
+  resultadoValidacion.datosSinProcesar (CodProducto, Saldo, Estado).
+  La mora da INVALID_REQUIREMENTS "Afiliado con productos en mora".
+  Expected: 200.
+}

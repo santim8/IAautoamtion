@@ -1,0 +1,27 @@
+meta {
+  name: test
+  type: http
+  seq: 38
+}
+
+get {
+  url: https://colsubsidio-test.apigee.net/api/v5/credito/bolsillos/tarjetas?tipoId=01&numId=3649
+  body: none
+  auth: inherit
+}
+
+params:query {
+  tipoId: 01
+  numId: 3649
+}
+
+headers {
+  accept: application/json
+  Authorization: Bearer exD3GKeL3xsaaxgtmlKl2G6xTKg8
+}
+
+settings {
+  encodeUrl: false
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

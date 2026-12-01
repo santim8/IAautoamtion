@@ -1,0 +1,52 @@
+meta {
+  name: 01 SAP afiliacion
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v2/affiliation-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SAP de Consumo, externo. Desde el PR 25989 solo valida titularidad, vigencia, género (72), edad
+  y estado del empleador; antigüedad, aporte e ingresos los valida el interno después de políticas.
+  
+  Cédula por código en QA (17/11, idProducto 1):
+  - AFFILIATE_STATUS 937774
+  - INVALID_USER: no vigente 1023876310, beneficiario 29125192
+  - AGE_OUT_OF_RANGE 19246507
+  - Mujeres (idProducto 72): hombre 79885456 da INVALID_GENDER_REQUIREMENT_WOMEN
+  - S1 (sigue en QA): pensionados e independientes sin empresa dan INVALID_USER "Estado empresa
+    dependiente" (ej. 1144154258)
+  Expected: 200.
+}

@@ -1,0 +1,36 @@
+meta {
+  name: OAuth Apigee
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{apigeeUrl}}/oauth/client_credential/accesstoken?grant_type=client_credentials
+  body: formUrlEncoded
+  auth: none
+}
+
+headers {
+  content-type: application/x-www-form-urlencoded
+}
+
+body:form-urlencoded {
+  grant_type: client_credentials
+  client_id: {{apigeeClientId}}
+  client_secret: {{apigeeClientSecret}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  bru.setVar("apigeeToken", res.body.access_token);
+  bru.setVar("apigeeTokenVence", Date.now() + (Number(res.body.expires_in || 1799) - 300) * 1000);
+}
+
+docs {
+  Token OAuth de Apigee (client_credentials). Lo usan el token CIAM, la notificación de
+  elegibilidad y las llamadas directas a Apigee (bolsillos v5).
+  Expected: 200 con access_token.
+}

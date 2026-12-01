@@ -1,0 +1,20 @@
+meta {
+  name: 02 Cupo de credito
+  seq: 2
+}
+
+docs {
+  # Cupo de crédito (backoffice product/2)
+  
+  | Pantalla del front | Servicio | Carpeta |
+  |---|---|---|
+  | /cupo-de-credito/validaciones | SAP, ASCARD, SIIF, campañas | 01 Validaciones |
+  | /cupo-de-credito/politicas | habeas-data, validate (crea caso) | 07 Utilidades, 02 Solicitud |
+  | informacion-personal (paso 1 de 4) | request-data | 02 Solicitud |
+  | personalizacion-oferta (paso 2 de 4) | decision-engine/start, offer, modification-quota-amount | 02 Solicitud |
+  | datos-adicionales (paso 3 de 4) | offer-config | 02 Solicitud |
+  | biometria (paso 4 de 4) | identity/validator (lo hace el proveedor) | 06 Biometria |
+  
+  Bizagi responde asíncrono por el socket (event-to-client): VALIDATION, REQUEST_DATA, OFFER_RESULT,
+  OFFER_CONFIG_RESULT, BIOMETRY_START... Sin socket, "Retoma" muestra en qué paso quedó el caso.
+}

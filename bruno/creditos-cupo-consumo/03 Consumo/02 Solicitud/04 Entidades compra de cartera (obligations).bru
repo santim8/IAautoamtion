@@ -1,0 +1,27 @@
+meta {
+  name: 04 Entidades compra de cartera (obligations)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{urlExterna}}/loans/eligibility/external/v1/debt-consolidation-entities/obligations
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Entidades para "¿qué créditos quieres comprar?" (Compra de Cartera, idProducto 2). OData a Bizagi
+  de los terceros habilitados. Responde [{id, nombreEmpresa, identificacionEmpresa}].
+  El id es el que va en request-data > obligaciones[].identificacionEntidad (en DEV es un UUID;
+  en el mock del front, "9").
+  - DEV 23/11: 200 con entidades reales.
+  - QA 23/11: 500 PET0001 "404 NOT_FOUND" (el OData a Bizagi no existe en el ambiente; el 19/11
+    daba 400). Fuera de producción el front cae a su mock (Banco de Bogotá, Bancolombia, BBVA,
+    Davivienda), así que la pantalla parece funcionar sin back.
+  Expected: 200.
+}

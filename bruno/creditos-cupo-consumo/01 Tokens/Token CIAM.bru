@@ -1,0 +1,64 @@
+meta {
+  name: Token CIAM
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{apigeeUrl}}/api/v3/afiliacion/validador/token/ciam
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  accept: application/json
+  authorization: Bearer {{apigeeToken}}
+  x-api-key: {{ciamXApiKey}}
+}
+
+body:json {
+  {
+    "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+    "cliente": {
+      "nombres": "Diego",
+      "apellidos": "Buitrago",
+      "telefono": "+573043760558",
+      "correo": "correo@ejemplo.com",
+      "documento": {
+        "tipo": "2",
+        "numero": "878787878"
+      }
+    },
+    "empresa": {
+      "documento": {
+        "tipo": "",
+        "numero": ""
+      }
+    },
+    "sesion": {
+      "tiempoSegundos": 7200
+    },
+    "tipoMarketing": "B2C",
+    "credenciales": {
+      "gigyaApiKey": "{{gigyaApiKeyCiam}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  bru.setVar("ciamToken", res.body.access_token);
+  bru.setVar("ciamTokenVence", Date.now() + (7200 - 300) * 1000);
+}
+
+docs {
+  Token CIAM de una identidad dummy (CE 878787878). Va sin "Bearer" en el header authorization
+  de las rutas externas. Los servicios toman la cédula del body, no del token, así que sirve
+  para cualquier cédula.
+  El "Bearer {{apigeeToken}}" lo llena el script de la collection.
+  Expected: 200 con access_token (dura 7200 s).
+}

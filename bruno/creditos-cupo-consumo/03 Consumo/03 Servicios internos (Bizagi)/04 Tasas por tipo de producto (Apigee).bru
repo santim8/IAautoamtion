@@ -1,0 +1,35 @@
+meta {
+  name: 04 Tasas por tipo de producto (Apigee)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{apigeeUrl}}/api/v2/credito/obligaciones/tasas/numero/productos/1
+  body: none
+  auth: none
+}
+
+headers {
+  accept: application/json
+  authorization: Bearer {{apigeeToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Tasas por tipo de producto en Apigee: es la consulta que hace Bizagi en el subproceso "Tasas por Empleador"
+  ("Consultar Tasas Empleador"). El último segmento es el producto: 1 = Libre Inversión.
+  El token de Apigee lo pone collection.bru en {{apigeeToken}}.
+
+  La ruta lleva "numero" tal cual. Si se cambia por un NIT (8600073229, 8110089636), Apigee responde 404 RFFCatchAll
+  (no existe esa ruta). No se sabe cómo se manda la empresa: query numero, nit, numeroDocumento o tipoId/numId
+  dan lo mismo.
+
+  QA, 27/11 17:45: siempre 500 {"codigo": 500, "descripcion": "Received non success response code"}. Apigee
+  recibe un error del servicio de atrás. Coincide con "Tasas por Empleador" en "Fin por reintentos" en Bizagi
+  (H11): el caso 335050 se cerró en "Fin - Fallas en los servicios", y sin tasa quota-simulation da 500 LRM0002.
+  Expected: 200.
+}

@@ -1,0 +1,46 @@
+meta {
+  name: 02 ASCARD tarjeta
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v2/card-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "52705624"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  ASCARD de Consumo, externo.
+  Medido en DEV el 28/10: 52335676 OK; 53072541 CARD_STATUS (sin tarjeta); 20156603
+  INVALID_REQUIREMENTS "Afiliado con cupo activo" (tarjeta amparada); 13617086 (bolsillo 31 en A)
+  y 79584194 (R) INVALID_REQUIREMENTS. Los dos primeros rechazos son el hallazgo V7 (Variantes).
+  Expected: 200.
+}

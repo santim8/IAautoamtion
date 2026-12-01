@@ -1,0 +1,32 @@
+meta {
+  name: 10 Cancelar caso (cambia caso)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/cancel-request
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoConsumo}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Cancela el caso {{idCasoConsumo}} (lo que hace el front al abandonar).
+  Si responde 500 "No se encontro la actividad", abortarlo por Admin:
+  `python bizagi_api.py cancelar N --confirmar`.
+  Expected: 200.
+}
