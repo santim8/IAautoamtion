@@ -36,3 +36,13 @@ dist/
 
 # Eventos de analitica capturados a mano
 evidencias_analitica/
+
+# Salida de Playwright MCP (capturas, consola y arbol de las paginas)
+.playwright-mcp/
+
+# Resultados de cada corrida de casos (consolidar.py): capturas y datos de las cedulas
+casos_prueba/**/ejecucion_*/
+
+# Coleccion de Bruno importada, solo local: trae tokens y datos de personas
+# pegados en los requests. La que se comparte es bruno/creditos-cupo-consumo
+bruno/colsubsidio-creditos/
