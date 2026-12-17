@@ -1,0 +1,21 @@
+meta {
+  name: 03 Consumo
+  seq: 3
+}
+
+docs {
+  # Consumo (backoffice product/1)
+  
+  idProducto (subproducto) va en el body, no en la ruta: 1 Libre Inversión, 2 Compra de Cartera,
+  72 Mujeres. Lo toma de {{idProductoConsumo}}.
+  
+  | Pantalla del front (/consumo/[slug]) | Servicio | Carpeta |
+  |---|---|---|
+  | validaciones | SAP, ASCARD, SIIF, campañas | 01 Validaciones |
+  | politicas (políticas + asegurabilidad) | validate (crea caso) | 02 Solicitud |
+  | informacion-personal (simulador) | quota-simulation, debt-consolidation-entities/obligations, request-data | 02 Solicitud |
+  | personalizacion-oferta | decision-engine/start, offer, offer-adjustment, debt-consolidation-entities/disbursement | 02 Solicitud |
+  
+  Todavía sin servicio en back para probar por aquí: offer-config de Consumo (PR 26538),
+  pep-data, billing-data y biometry/process (el front ya tiene las rutas).
+}

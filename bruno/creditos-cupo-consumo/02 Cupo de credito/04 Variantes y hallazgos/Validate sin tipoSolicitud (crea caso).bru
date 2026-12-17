@@ -1,0 +1,40 @@
+meta {
+  name: Validate sin tipoSolicitud (crea caso)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CUPO",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  BUG (QA, 10/11): con ASCARD desactivado el front mandaba el validate sin tipoSolicitud (ese
+  dato sale de ASCARD) y el back respondía 400 LRMGR0001 "tipoSolicitud no debe ser nulo"; el
+  front se quedaba en políticas sin mensaje (CC 52335676,
+  evidences\e2e_cupo_52335676_2026-11-10_085814).
+  13/11 ~18:00: el front volvió a llamar ASCARD y manda tipoSolicitud. Este request sirve para ver
+  si el back sigue exigiéndolo.
+  Esperado: 202 o que el front muestre un error. Si algún día da 202, CREA UN CASO: cancelarlo.
+}

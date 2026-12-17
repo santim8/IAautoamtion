@@ -1,0 +1,49 @@
+meta {
+  name: 07 Configurar oferta (offer-config)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/offer-config
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "cicloFacturacion": "2",
+    "idCaso": "{{idCasoCupo}}",
+    "tipoSolicitud": "{{tipoSolicitudCupo}}",
+    "montoCuota": 89000,
+    "opcionPago": "CUOTA_FIJA",
+    "idProducto": "54",
+    "montoOferta": 1780000,
+    "nombreProducto": "NORMAL",
+    "montoCupo": 1780000,
+    "montoModificado": false,
+    "montoMinimo": 700000,
+    "manejaRecursosPublicos": false,
+    "ejercePoderPolitico": false,
+    "reconocimientoPublico": false
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  Paso 3 de 4 (datos-adicionales): acepta una opción de pago y responde las 3 preguntas SARLAFT.
+  CAMBIA EL CASO. Bizagi responde OFFER_CONFIG_RESULT y BIOMETRY_START; luego 06 Biometria.
+  Los montos salen de 05 Oferta (la consola los resume): montoCuota = opcionesPago[].monto,
+  idProducto / nombreProducto / cicloFacturacion de la opción elegida, montoOferta = montoCupo =
+  montoAprobado (o el nuevoCupo si se ajustó, con montoModificado true).
+  Reactivación: va mínimo (idCaso, tipoSolicitud 3 y las 3 respuestas).
+  Body del front de QA (23/11, caso 330711, preaprobado 1.780.000).
+  Expected: 202 (configurarOferta.idCaso).
+}

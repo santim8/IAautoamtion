@@ -1,0 +1,43 @@
+meta {
+  name: Paso 1 resultado de autenticacion
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlInterna}}/loans/identity/internal/v1/validator/authentication-result
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "notificacion": [
+      {
+        "proceso": {
+          "codigo": "{{idCasoCupo}}"
+        },
+        "documento": {
+          "numero": "{{cedulaCupo}}"
+        },
+        "version": "01",
+        "mensaje": "14"
+      }
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Paso 1 suelto: resultado de la autenticación biométrica. mensaje "14" = OK.
+  proceso.codigo = idCaso. CAMBIA EL CASO.
+  Expected: 200.
+}

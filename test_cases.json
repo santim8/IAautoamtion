@@ -1,777 +1,1708 @@
 [
   {
-    "title": "TC001 - Libre Inversión: dependiente con una empresa VIGEN pasa SAP, ASCARD y SIIF y llega a políticas",
+    "title": "TC001 - Libre Inversión: pantalla de carga mientras el motor evalúa la solicitud",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Afiliado dependiente (ZGRP) con una sola empresa en estado VIGEN\n- ASCARD sin bolsillo 31 o con un estado que no bloquea en Consumo (no K, D, C, Y, A, J, M, L, Z, R, B, F)\n- SIIF sin moras y sin saldo en créditos de Libre Inversión (si no, sale retanqueo)\n- Dato de prueba: CC 52335676 (dependiente, una empresa VIGEN, sin obligaciones en SIIF, sin bolsillo 31; pasa las tres en dev el 23/10; clave en el banco, sin caso). Respaldo: CC 91156652 o CC 52160953\n- Referencia: HU 225425, escenarios 1, 2 y 6",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When se muestra la pantalla de carga en /consumo/libre-inversion/validaciones",
+        "action": "When el sistema espera la respuesta del motor de decisión",
         "expected": ""
       },
       {
-        "action": "Then en Network salen, en este orden, affiliation-validations, card-validations y product-validations, todas con estado OK",
-        "expected": "Los tres request llevan \"grupoProducto\": \"CONSUMO\" y \"idProducto\": 1"
+        "action": "Then se muestra la pantalla de carga con el encabezado «Solicitud de crédito»",
+        "expected": "«Estamos revisando tu solicitud. Solo tomará unos segundos»"
       },
       {
-        "action": "And la respuesta de SAP trae la empresa en datosAdicionales.empleadores con empresaPrincipal = true y tipoAfiliacion = \"D\"",
-        "expected": "Un solo empleador CO1N"
+        "action": "And el lector de pantalla anuncia la pantalla de carga",
+        "expected": ""
       },
       {
-        "action": "And el afiliado llega a /consumo/libre-inversion/politicas sin ningún mensaje de bloqueo",
-        "expected": "Se crea la cookie de validaciones completas"
+        "action": "And al recibir el resultado aprobado se muestra la oferta sin recargar la página",
+        "expected": "GET …/loan-offer/external/v1/product/1/request/offer/{idCaso} responde 200"
       }
     ]
   },
   {
-    "title": "TC003 - Libre Inversión: pensionado pasa las validaciones de caja (con y sin empresa en SAP)",
+    "title": "TC002 - Libre Inversión: decisión aprobada muestra la oferta en el paso 2 de 4",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Variante A: pensionado (ZGRE/ZGEN) con una empresa pagadora en estado VIGEN en SAP\n- Variante B: pensionado sin empresas en SAP\n- Dato de prueba: A: CC 52961647 (pensionada ZAPE, empresa 9003360047 VIGEN; pasa las tres en dev el 23/10, pero tiene un caso de promotor abierto: cancelarlo antes). B: CC 1144154258 (ZGEN, sin empresas; clave desconocida: validar la regla por API y la pantalla con mock)\n- Referencia: HU 225425, escenario 3\n- Nota: la etiqueta \"Pensionado\" sin NIT y la clasificación No Libranza se ven en Información personal (HU 225431) y en Bizagi, no en esta pantalla. Medido el 19/10: la variante B hoy se rechaza con INVALID_USER \"Estado empresa dependiente\" (defecto)",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
         "expected": ""
       },
       {
-        "action": "Given el pensionado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When se ejecutan las validaciones de caja",
+        "action": "When el motor aprueba la solicitud",
         "expected": ""
       },
       {
-        "action": "Then affiliation-validations responde OK con tipoAfiliacion = \"P\"",
-        "expected": "Variantes A y B"
+        "action": "Then se muestra «Paso 2 de 4: Personalización de la solicitud» y el botón «Abandonar solicitud»",
+        "expected": "Toast verde «Tienes un valor aprobado.», que desaparece a los 3 segundos"
       },
       {
-        "action": "And card-validations y product-validations responden OK",
-        "expected": ""
+        "action": "And el saludo dice «¡Felicidades [nombre], este es el valor aprobado para tu solicitud!»",
+        "expected": "Con el primer nombre y el primer apellido del afiliado"
       },
       {
-        "action": "And el afiliado llega a /consumo/libre-inversion/politicas",
-        "expected": "Variantes A y B; ninguna se bloquea por no tener empresa"
-      }
-    ]
-  },
-  {
-    "title": "TC004 - Libre Inversión: independiente sin empresas en SAP pasa las validaciones de caja",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Afiliado independiente (ZGRI) sin empresas en SAP, que pasa ASCARD y SIIF\n- Dato de prueba: CC 52705624, CC 52812754 o CC 52966724 (ZAIN, sin empresas, clave en el banco; pasan ASCARD y SIIF en dev el 23/10)\n- Referencia: HU 225425, escenario 3\n- Nota: medido el 19/10: hoy se rechaza con INVALID_USER \"Estado empresa dependiente\" (defecto, mismo origen que TC027). La etiqueta \"Independiente\" sin NIT es de la HU 225431",
-        "expected": ""
-      },
-      {
-        "action": "Given el independiente inicia sesión desde el Onboarding de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se ejecutan las validaciones de caja",
-        "expected": ""
-      },
-      {
-        "action": "Then affiliation-validations responde OK con tipoAfiliacion = \"I\" y la lista de empleadores vacía",
-        "expected": "No se rechaza por no tener empresa"
-      },
-      {
-        "action": "And el afiliado llega a /consumo/libre-inversion/politicas",
+        "action": "And se muestra el botón «Aceptar crédito» habilitado",
         "expected": ""
       }
     ]
   },
   {
-    "title": "TC005 - Libre Inversión: una empresa no vigente y otra VIGEN (solo cuenta la VIGEN)",
+    "title": "TC003 - Libre Inversión: decisión negada muestra la pantalla de rechazo sin oferta",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Variante A: una empresa VIGEN y otra en un estado distinto de VIGEN y RADIC (por ejemplo RETIR)\n- Variante B: una empresa VIGEN y otra en RADIC\n- Dato de prueba: no hay en el banco. El 23/10 se revisaron las 106 cédulas en affiliation-validations de CERT (datosSinProcesar) y en SAP directo (validador de Apigee): ninguna tiene una empresa RETIR ni RADIC; 7 tienen dos empresas y las dos están VIGEN. Pedir a datos un dependiente con una empresa VIGEN y otra RETIR, y otro con una VIGEN y otra RADIC. Ojo: datosSinProcesar no trae todas las empresas: en CERT (rama qa) deja solo la de ingreso más reciente y en dev (develop) solo las VIGEN y RADIC; el campo empleadoresConcurrentes sí dice cuántas hay\n- Referencia: HU 225425, escenario 2\n- Nota: por código, la variante A pasa (el mapper descarta la empresa RETIR) y la variante B se rechaza con INVALID_USER, porque Consumo exige que todas sean VIGEN. Confirmar con la PO cuál es el comportamiento esperado de la B",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión negada (RECHAZO)",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When affiliation-validations consulta SAP",
+        "action": "When el motor niega la solicitud",
         "expected": ""
       },
       {
-        "action": "Then la respuesta solo trae en datosAdicionales.empleadores la empresa VIGEN (variante A)",
-        "expected": "La empresa RETIR no aparece"
+        "action": "Then se muestra «Lo sentimos, no fue posible aprobar tu solicitud» con la imagen a la derecha",
+        "expected": "«Te invitamos a explorar otros productos y servicios que te ofrece Colsubsidio. Agradecemos tu interés y esperamos poder servirte en el futuro.»"
       },
       {
-        "action": "And el afiliado continúa a /consumo/libre-inversion/politicas sin pantalla de selección de empresa",
-        "expected": "Variante A. La variante B se registra con el resultado real y la respuesta de la PO"
-      }
-    ]
-  },
-  {
-    "title": "TC006 - Libre Inversión: bolsillo 31 en X (robada) o W (desafiliado) no bloquea",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP y SIIF\n- En ASCARD, el bolsillo 31 está en estado X o W\n- Dato de prueba: no hay bolsillo 31 en X ni en W en el banco (pedir a datos). Cobertura parcial con estados que no bloquean: CC 41336668 (31 en V, devolución voluntaria) y CC 80426317 (31 en I, inactivo); las dos pasan ASCARD en dev y tienen clave\n- Referencia: HU 225425, escenario 4\n- Nota: el código de Consumo solo bloquea K, D, C, Y, A, J, M, L, Z, R, B y F; la tarjeta no activa (CARD_STATUS) sí bloquea (ver TC029)",
+        "action": "And el link «Ir a otros servicios Colsubsidio» abre https://www.colsubsidio.com/ en una pestaña nueva",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "And con el teclado el link recibe foco visible y se activa con Enter",
         "expected": ""
       },
       {
-        "action": "When card-validations evalúa el bolsillo 31 en estado X o W",
-        "expected": ""
-      },
-      {
-        "action": "Then card-validations responde OK, sin tipoSolicitud ni tarjetaAmparada",
-        "expected": "Respuesta de Consumo"
-      },
-      {
-        "action": "And el afiliado continúa a /consumo/libre-inversion/politicas",
+        "action": "And no se muestran la oferta, «Ajustar valor y plazo» ni «Aceptar crédito»",
         "expected": ""
       }
     ]
   },
   {
-    "title": "TC007 - Libre Inversión: SIIF sin obligaciones registradas no bloquea",
+    "title": "TC004 - Libre Inversión: gestión documental muestra «Un asesor continuará atendiendo tu solicitud»",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP y ASCARD\n- SIIF no le registra obligaciones (o solo obligaciones canceladas, sin saldo)\n- Dato de prueba: CC 52335676 (sin obligaciones) y CC 86041270 (crédito de Libre Inversión 160 cancelado, con saldo 0); las dos pasan en dev el 23/10 y tienen clave\n- Referencia: HU 225425, escenario 10",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor que envía la solicitud a gestión documental",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When product-validations consulta las obligaciones en SIIF",
+        "action": "When el resultado del motor envía la solicitud a gestión documental",
         "expected": ""
       },
       {
-        "action": "Then product-validations responde OK",
-        "expected": "Request con grupoProducto CONSUMO e idProducto 1"
+        "action": "Then se muestra «Un asesor continuará atendiendo tu solicitud» con la imagen a la derecha",
+        "expected": "«Recibirás atención personalizada para indicarte los pasos a seguir. Si lo prefieres, puedes comunicarte al número celular 3134249704.»"
       },
       {
-        "action": "And el afiliado continúa a /consumo/libre-inversion/politicas sin mensaje de bloqueo",
+        "action": "And el link «Ir a Colsubsidio.com» abre https://www.colsubsidio.com/ en una pestaña nueva",
+        "expected": ""
+      },
+      {
+        "action": "And con el teclado el link recibe foco visible y se activa con Enter",
+        "expected": ""
+      },
+      {
+        "action": "And no se muestra la oferta",
+        "expected": ""
+      },
+      {
+        "action": "When el afiliado vuelve a ingresar a la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "Then no se retoma la oferta",
+        "expected": "Se informa que la solicitud está en gestión con un asesor"
+      }
+    ]
+  },
+  {
+    "title": "TC005 - Libre Inversión: textos de rechazo y gestión documental salen de Drupal, con contenido de respaldo",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión negada (RECHAZO)\n- DevTools para bloquear peticiones",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When se muestra la pantalla de rechazo",
+        "expected": ""
+      },
+      {
+        "action": "Then título, descripción e imagen corresponden a Libre Inversión",
+        "expected": "Contenido de /api_creditos/parametros/casuisticas"
+      },
+      {
+        "action": "When se repite el flujo bloqueando la petición a /api_creditos/parametros/casuisticas",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra el contenido de respaldo, sin pantalla en blanco ni error",
         "expected": ""
       }
     ]
   },
   {
-    "title": "TC008 - Libre Inversión: afiliado no encontrado en SAP",
+    "title": "TC006 - Libre Inversión: decisión Zona Gris con producto muestra la oferta con extraprima",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El documento no existe en SAP (validador de derechos devuelve data vacía)\n- Dato de prueba: CC 937774 (no existe en SAP; cuenta CIAM creada el 08/10 con clave en el banco: confirmar que el correo esté verificado) o CC 360750 (sin cuenta CIAM: crearla con usuarios.py crear-ciam)\n- Referencia: HU 225425, escenario 11. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Afiliado no encontrado\"\n- Nota: medido el 19/10: affiliation-validations responde HTTP 404 (INVALID_USER), CloudFront lo cambia por su HTML y el front muestra el error técnico (defecto). Drupal AFFILIATE_STATUS tiene otro título, sin la frase del dependiente, y botón \"Afíliate ya\" hacia /afiliate/proceso",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión Zona Gris, con producto y extraprima",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When affiliation-validations informa que el afiliado no existe",
+        "action": "When el motor responde Zona Gris con un producto de Libre Inversión",
         "expected": ""
       },
       {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"Lo sentimos, este producto es exclusivo para afiliados\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Si eres independiente o pensionado, te invitamos a realizar tu solicitud de afiliación en línea para que puedas adquirir nuestros productos y servicios. Si eres trabajador dependiente, consulta con tu empresa sobre el proceso de afiliación a Colsubsidio.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el botón \"Afíliate ahora\" hacia https://www.colsubsidio.com/afiliaciones, que abre en una pestaña nueva (_blank), con foco visible y operable con teclado",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      },
-      {
-        "action": "And no se muestra el botón \"Volver\"",
+        "action": "Then el GET de oferta responde 200 con la oferta y su valorExtraPrima",
         "expected": ""
       },
       {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
+        "action": "And la pantalla muestra la oferta con la fila «Extraprima»",
+        "expected": "Sin el link «Ajustar valor y plazo»"
       }
     ]
   },
   {
-    "title": "TC009 - Libre Inversión: titularidad o afiliación no vigente (INVALID_USER)",
+    "title": "TC007 - Libre Inversión: decisiones de revisión manual y error del motor no muestran oferta",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Variante A: el documento es de un beneficiario, no del titular\n- Variante B: la afiliación no está VIGEN\n- Dato de prueba: A: no hay beneficiario en el banco (pedir a datos, con cuenta CIAM). B: CC 1023876310 o CC 80833648 (RETIR; INVALID_USER \"Afiliado con estado no vigente\" en dev el 23/10; clave en el banco)\n- Referencia: HU 225425, escenario 11. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Titularidad, Estado de afiliación\"\n- Nota: hoy Drupal INVALID_USER dice \"No puedes acceder al Cupo de Crédito\" y tiene un botón \"Afíliate\" que el diseño no lleva (defecto de contenido)",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión MANUAL y otro caso con decisión ERROR",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When affiliation-validations responde VALIDATION_ERROR con código INVALID_USER",
+        "action": "When el motor responde MANUAL",
         "expected": ""
       },
       {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
+        "action": "Then no se muestra una oferta y se muestra el mensaje de solicitud en estudio",
+        "expected": "GET de oferta 404"
       },
       {
-        "action": "And se muestra el texto \"Para acceder a este producto es necesario contar con una afiliación activa a Colsubsidio y ser el titular de la afiliación. Para más información, comunícate con la Línea Audio Servicios (601) 7457900 Opción 2.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
+        "action": "When el motor responde ERROR (otro caso)",
+        "expected": ""
       },
       {
-        "action": "And la pantalla no tiene botón principal, solo el link",
-        "expected": "Sin \"Afíliate\" ni \"Volver\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
+        "action": "Then no se muestra una oferta y se muestra el mensaje de error",
+        "expected": "No se puede «Aceptar crédito»"
       }
     ]
   },
   {
-    "title": "TC010 - Libre Inversión: edad fuera de 18 a 69 años (AGE_OUT_OF_RANGE)",
+    "title": "TC008 - Libre Inversión: la oferta muestra el valor con FGA y cada condición del GET (libranza, sin extraprima)",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Afiliado vigente y titular con 70 años o más (o menor de 18)\n- Dato de prueba: CC 19246507 (72 años; AGE_OUT_OF_RANGE en dev el 23/10; clave en el banco). Sin clave: CC 19184974 (73 años)\n- Referencia: HU 225425, escenario 11. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"No cumple con la edad requerida\"\n- Nota: hoy Drupal AGE_OUT_OF_RANGE dice \"el Cupo de Crédito está disponible...\" (defecto de contenido)",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad libranza, sin extraprima",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When affiliation-validations responde VALIDATION_ERROR con código AGE_OUT_OF_RANGE",
+        "action": "When se muestra la oferta",
         "expected": ""
       },
       {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"Lo sentimos, no te encuentras en el rango de edad requerido\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
+        "action": "Then el encabezado dice «Valor aprobado + FGA» con el valorAprobadoConFGA del GET y el plazo en meses",
+        "expected": "Comparar con la respuesta del GET de oferta en Network"
       },
       {
-        "action": "And se muestra el texto \"Actualmente, la solicitud de crédito está disponible solo para nuestros afiliados entre 18 a 69 años. Agradecemos tu interés y te invitamos a considerar otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
+        "action": "And el título del producto es «Crédito de Libre Inversión»",
+        "expected": ""
       },
       {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
+        "action": "And las filas son, en este orden: «Cuota mensual», «Seguros mensuales», «Tasa N.M.V.», «Tasa E.A.», «Comisión FGA», «Valor a desembolsar» y «Modalidad»",
+        "expected": "Cada valor es igual al del GET: monto, seguros, tasaNMV, tasaEA, comisionFGA, montoAprobado y modalidad (Libranza)"
+      },
+      {
+        "action": "And «Valor a desembolsar» es el monto aprobado sin FGA y no aparece la fila «Extraprima»",
+        "expected": ""
+      },
+      {
+        "action": "And se muestra el link «Ajustar valor y plazo»",
+        "expected": ""
+      },
+      {
+        "action": "And se muestra la alerta «Antes del desembolso, validaremos nuevamente tu solicitud»",
+        "expected": "«Aceptar tu crédito no implica un desembolso inmediato. Haremos unas validaciones adicionales; si hay ajustes en las condiciones, te informaremos a través de tu canal de notificaciones.»"
       }
     ]
   },
   {
-    "title": "TC011 - Libre Inversión: dependiente con menos de 2 meses de antigüedad laboral (REQUIRED_WORK_TIME_DEP) [bloqueado]",
+    "title": "TC009 - Libre Inversión: oferta con extraprima muestra su fila y no permite ajustar",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Dependiente con menos de 2 meses en la empresa actual\n- Dato de prueba: por definir\n- Referencia: HU 225425, escenario 1. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Antigüedad laboral mínima\"\n- Nota: BLOQUEADO hasta que negocio defina quién valida antigüedad, aporte e ingresos en Consumo: hoy ni el endpoint externo ni el interno los validan (ProductRightsValidationPolicy.shouldValidateGroupConditions = false). Si los valida Bizagi, el mensaje llega por el socket VALIDATION después de políticas, no en la pantalla de carga",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada y extraprima mayor a 0\n- Condición médica «Sí» en Políticas",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When se valida la antigüedad laboral y responde REQUIRED_WORK_TIME_DEP",
+        "action": "When se muestra la oferta",
         "expected": ""
       },
       {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"Lo sentimos, aún no tienes la antigüedad laboral mínima\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
+        "action": "Then aparece la fila «Extraprima» con el valorExtraPrima del GET",
+        "expected": "Entre «Seguros mensuales» y «Tasa N.M.V.»"
       },
       {
-        "action": "And se muestra el texto \"Para esta solicitud la antigüedad laboral mínima requerida es de 2 meses. ¡No te desanimes! Una vez alcances ese período, estaremos aquí para ayudarte con tu solicitud.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
+        "action": "And «Seguros mensuales» no incluye la extraprima",
+        "expected": "Igual al campo seguros del GET"
       },
       {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC012 - Libre Inversión: pensionado con menos de 6 meses de afiliación (REQUIRED_WORK_TIME_RETIRED) [bloqueado]",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Pensionado con menos de 6 meses de afiliación a la caja\n- Dato de prueba: por definir\n- Referencia: HU 225425, escenario 1. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Pensionado no cumple con antigüedad mínima\"\n- Nota: BLOQUEADO hasta que negocio defina quién valida antigüedad, aporte e ingresos en Consumo: hoy ni el endpoint externo ni el interno los validan (ProductRightsValidationPolicy.shouldValidateGroupConditions = false). Si los valida Bizagi, el mensaje llega por el socket VALIDATION después de políticas, no en la pantalla de carga",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se valida la antigüedad de afiliación y responde REQUIRED_WORK_TIME_RETIRED",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"Lo sentimos, aún no tienes la antigüedad mínima de afiliación\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Para esta solicitud, la antigüedad mínima requerida de afiliación a la caja es de 6 meses. ¡No te desanimes! Una vez alcances ese periodo, estaremos aquí para ayudarte con tu solicitud.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC013 - Libre Inversión: independiente con menos de 12 meses de afiliación (REQUIRED_WORK_TIME_IND) [bloqueado]",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Independiente con menos de 12 meses de afiliación a la caja\n- Dato de prueba: por definir\n- Referencia: HU 225425, escenario 1. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Independiente no cumple con antigüedad mínima\"\n- Nota: BLOQUEADO hasta que negocio defina quién valida antigüedad, aporte e ingresos en Consumo: hoy ni el endpoint externo ni el interno los validan (ProductRightsValidationPolicy.shouldValidateGroupConditions = false). Si los valida Bizagi, el mensaje llega por el socket VALIDATION después de políticas, no en la pantalla de carga. Además, Drupal REQUIRED_WORK_TIME_IND dice 6 meses y ese texto lo comparte Cupo",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se valida la antigüedad de afiliación y responde REQUIRED_WORK_TIME_IND",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"Lo sentimos, aún no tienes la antigüedad mínima de afiliación\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Para esta solicitud, la antigüedad mínima requerida de afiliación a la caja es de 12 meses. ¡No te desanimes! Una vez alcances ese periodo, estaremos aquí para ayudarte con tu solicitud.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC014 - Libre Inversión: dependiente con ingresos menores a 1 SMMLV (INVALID_REQUIREMENTS_SALARY_DEP) [bloqueado]",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Dependiente con salario registrado en SAP menor a 1 SMMLV\n- Dato de prueba: por definir\n- Referencia: HU 225425, escenario 1. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Ingresos de Dependiente o no dependiente\"\n- Nota: BLOQUEADO hasta que negocio defina quién valida antigüedad, aporte e ingresos en Consumo: hoy ni el endpoint externo ni el interno los validan (ProductRightsValidationPolicy.shouldValidateGroupConditions = false). Si los valida Bizagi, el mensaje llega por el socket VALIDATION después de políticas, no en la pantalla de carga",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se validan los ingresos y responde INVALID_REQUIREMENTS_SALARY_DEP",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Para esta solicitud, es necesario contar con ingresos equivalentes o superiores a un salario mínimo legal vigente (SMMLV). Agradecemos tu interés y te invitamos a considerar otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC015 - Libre Inversión: pensionado o independiente con ingresos menores a 1 SMMLV (INVALID_REQUIREMENTS_SALARY_IND) [bloqueado]",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Pensionado o independiente con ingresos registrados en SAP menores a 1 SMMLV\n- Dato de prueba: por definir\n- Referencia: HU 225425, escenario 1. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Ingresos de Dependiente o no dependiente\"\n- Nota: BLOQUEADO hasta que negocio defina quién valida antigüedad, aporte e ingresos en Consumo: hoy ni el endpoint externo ni el interno los validan (ProductRightsValidationPolicy.shouldValidateGroupConditions = false). Si los valida Bizagi, el mensaje llega por el socket VALIDATION después de políticas, no en la pantalla de carga",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se validan los ingresos y responde INVALID_REQUIREMENTS_SALARY_IND",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Para esta solicitud, es necesario contar con ingresos equivalentes o superiores a un salario mínimo legal vigente (SMMLV). Agradecemos tu interés y te invitamos a considerar otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC016 - Libre Inversión: empresa no VIGEN muestra el mensaje de empleador, no el de titularidad",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Dependiente cuya empresa no está VIGEN (o sin empresas activas en SAP)\n- Dato de prueba: CC 80057089 (ZGRP sin empresas; INVALID_USER \"Estado empresa dependiente\" en dev; clave en el banco)\n- Referencia: HU 225425, escenarios 2 y 11. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"% de aporte dep o no dependiente, Estado del empleador\"\n- Nota: medido el 19/10: el back de Consumo responde INVALID_USER, así que se pinta el texto de titularidad (defecto: el diseño espera el mensaje de empleador). El porcentaje de aporte no se valida en ningún endpoint (ver bloqueo de TC011)",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When affiliation-validations rechaza por el estado de la empresa",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Agradecemos tu interés y te invitamos a considerar otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC017 - Libre Inversión: bolsillo 31 en estado restringido (K, D, C, Y, A, J, M, L, Z, R, B o F)",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP\n- En ASCARD, el bolsillo 31 está en uno de los 12 estados restringidos\n- Dato de prueba: CC 52634111 o CC 13617086 (A) y CC 79584194 (R), con clave en el banco; sin clave: CC 1023944601 (Y) y CC 547911 (B). Todas pasan SAP y ASCARD las rechaza con INVALID_REQUIREMENTS en dev el 23/10\n- Referencia: HU 225425, escenario 4. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Estados de ASCARD\"\n- Nota: en Consumo el front pinta el código INVALID_REQUIREMENTS directo (sin casuísticas Redeban); hoy Drupal INVALID_REQUIREMENTS dice \"No podemos atender tu solicitud de Cupo de Crédito\" (defecto de contenido)",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When card-validations responde VALIDATION_ERROR INVALID_REQUIREMENTS \"Afiliado con cupo activo\" con la letra del estado en descripcionErrorValidacion",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Agradecemos tu interés y te invitamos a conocer otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And product-validations no se llama",
-        "expected": "Las validaciones se cortan en el primer rechazo"
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC018 - Libre Inversión: obligación en mora sin saldo de Libre Inversión (INVALID_REQUIREMENTS)",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP y ASCARD\n- SIIF le registra una obligación vencida, de dudoso recaudo o castigada, sin saldo en créditos de Libre Inversión\n- Dato de prueba: CC 38140673 (producto 14 en mora), CC 1018475123 o CC 1235339266 (producto 499 castigado): pasan SAP y ASCARD y SIIF responde INVALID_REQUIREMENTS en dev el 23/10; clave desconocida: validar la regla por API y la pantalla con mock\n- Referencia: HU 225425, escenario 10. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, pantalla \"Moras en SIIF\"\n- Nota: Figma usa \"conocer\" en desktop y \"considerar\" en mobile para este mismo código. Si la mora es en un crédito de Libre Inversión con saldo, sale retanqueo (TC022), no este mensaje",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión en el flujo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When product-validations responde VALIDATION_ERROR INVALID_REQUIREMENTS",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga se detiene y se muestra el título \"¡Lo sentimos! No podemos continuar con tu solicitud de crédito\"",
-        "expected": "Título exacto del diseño; no se llega a /consumo/libre-inversion/politicas"
-      },
-      {
-        "action": "And se muestra el texto \"Agradecemos tu interés y te invitamos a conocer otros servicios de la caja.\"",
-        "expected": "Texto exacto del diseño, sin mencionar \"Cupo de Crédito\""
-      },
-      {
-        "action": "And se ve el link \"Ir a Colsubsidio.com\" hacia https://www.colsubsidio.com/, que abre en una pestaña nueva (_blank), tiene foco visible y se activa con Enter",
-        "expected": "Abre en otra pestaña; la solicitud sigue en la pestaña original"
-      }
-    ]
-  },
-  {
-    "title": "TC022 - Libre Inversión: crédito de Libre Inversión con saldo redirige al CFA (retanqueo)",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP y ASCARD\n- SIIF le registra al menos un crédito de Libre Inversión con saldo mayor a 0\n- PR 25559 (tarea 226677) mergeado; confirmar que NEXT_PUBLIC_CFA_SITE esté configurada en dev (por código no está en el .env del front: si no redirige y sale una pantalla en blanco o de refinanciación, reportarlo)\n- Regla acordada para las pruebas (22/10): solo cuentan los créditos del mismo producto que se pide\n- Dato de prueba: CC 1122651592 (código 360 con saldo de $928.050, en mora; clave en el banco). Al día: CC 74188681 (código 160 con saldo; clave en el banco, pero con caso de promotor abierto) o CC 1069734918 (código 360 con saldo; sin clave). Las tres dan MANDATORY_REFINANCE en dev el 23/10\n- Referencia: HU 225425 rev 29, escenario 6. Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191, sección \"Validaciones de Retanqueo\" (\"Se descarta casuística y será una re-dirección automática a otro portal (CFA)\")\n- Nota: la regla de saldo corre antes que la de mora: este afiliado está en mora y aun así va al CFA. Confirmar con negocio",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When product-validations responde VALIDATION_ERROR con código MANDATORY_REFINANCE",
-        "expected": ""
-      },
-      {
-        "action": "Then solo se ve el loader \"Cargando...\", sin pantalla ni mensaje de error",
-        "expected": ""
-      },
-      {
-        "action": "And el navegador abre https://transacciones.colsubsidio.com/credito/lineas-de-credito/credito-de-consumo.php en la misma pestaña",
-        "expected": "La URL es la de NEXT_PUBLIC_CFA_SITE del ambiente"
-      },
-      {
-        "action": "And al presionar \"Atrás\" en el navegador no se vuelve a /consumo/libre-inversion/validaciones",
-        "expected": "La redirección reemplaza el historial"
-      }
-    ]
-  },
-  {
-    "title": "TC024 - Libre Inversión: la causal de rechazo queda registrada con su paso",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Afiliado que se rechaza en ASCARD o en SIIF\n- Dato de prueba: CC 52634111 (se rechaza en ASCARD) o CC 1122651592 (se rechaza en SIIF), las dos con clave en el banco\n- Referencia: HU 225425, escenario 11\n- Nota: lo que se puede ver es la analítica (dataLayer). El registro en base es la tabla DynamoDB de eligibility: pedir la consulta a Verónica o Mateo",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado se rechaza en la pantalla de carga",
-        "expected": ""
-      },
-      {
-        "action": "When se muestra la pantalla de bloqueo",
-        "expected": ""
-      },
-      {
-        "action": "Then en la consola, window.dataLayer tiene el evento de desborde de validación con cod_error, regla_error y step",
-        "expected": "cod_error = código del back; regla_error = reglaErrorValidacion; step = Ascard o Siif"
-      },
-      {
-        "action": "And en DynamoDB de eligibility queda la validación fallida con el documento, el código y la regla",
-        "expected": "Evidencia entregada por desarrollo"
-      },
-      {
-        "action": "And para un retanqueo (CC 1122651592) la regla registrada describe el retanqueo",
-        "expected": "Hoy llega \"Afiliado con productos en mora\" (defecto de trazabilidad)"
-      }
-    ]
-  },
-  {
-    "title": "TC025 - Libre Inversión: error técnico o timeout de SAP, ASCARD o SIIF muestra la pantalla de error técnico",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Afiliado que pasa las validaciones (por ejemplo, el dato de TC001)\n- Forzar la falla: DevTools > Network > clic derecho > Bloquear URL de solicitud sobre affiliation-validations, card-validations o product-validations (o route de Playwright con status 500)\n- Referencia: HU 225425, escenario 11; casuística EXECUTION_ERROR de Drupal (nodo 1183)",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When una de las tres validaciones falla (bloqueo, HTTP 500 o 404)",
-        "expected": ""
-      },
-      {
-        "action": "Then la pantalla de carga no se queda colgada y se muestra \"¡Lo sentimos!\" con \"Lamentablemente no podemos continuar con tu solicitud debido a inconvenientes técnicos...\"",
-        "expected": "Contenido de EXECUTION_ERROR: helper \"Cód. error 500\" y botón \"Conocer Canales de servicio\""
-      },
-      {
-        "action": "And se repite con cada una de las tres validaciones",
-        "expected": "Mismo resultado en las tres; las validaciones siguientes no se llaman"
-      }
-    ]
-  },
-  {
-    "title": "TC026 - Libre Inversión: las pantallas de rechazo coinciden con Figma en desktop y móvil",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Usar las pantallas de rechazo de TC008 a TC018\n- Referencia: Figma de mensajes: bq20S56P25lccKWwLBinTu, nodo 20-2191; límites de Drupal: título 65, párrafo uno 250, párrafo dos 100, helper 22, botón 32 y link 35 caracteres",
-        "expected": ""
-      },
-      {
-        "action": "Given se muestra una pantalla de rechazo de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When se revisa en desktop (1366 px) y en móvil (375 px)",
-        "expected": ""
-      },
-      {
-        "action": "Then el encabezado dice \"Solicitud de crédito\" y la imagen, la tipografía y la disposición coinciden con el diseño",
-        "expected": "Sin scroll horizontal en móvil"
-      },
-      {
-        "action": "And título, texto, botón y link coinciden letra por letra con Figma",
-        "expected": "Ningún texto menciona \"Cupo de Crédito\""
-      },
-      {
-        "action": "And botón y link abren su URL en una pestaña nueva, tienen foco visible al navegar con Tab y se activan con Enter",
-        "expected": "Hoy abren en la misma pestaña (defecto frente a la nota _blank de Figma)"
-      }
-    ]
-  },
-  {
-    "title": "TC027 - Regresión Cupo de Crédito: independiente o pensionado sin empresas en SAP sigue pasando",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Entrada por /cupo-de-credito/onboarding (no por Consumo)\n- Dato de prueba: CC 52705624 o CC 52812754 (ZAIN, clave en el banco) y CC 1144154258 (ZGEN), sin empresas en SAP\n- Referencia: Regresión de Cupo por el cambio de eligibility (PR 25381)\n- Nota: medido el 19/10: en CERT (rama qa) pasan OK; en dev (develop) se rechazan con INVALID_USER \"La empresa donde trabaja el usuario debe estar en estado Vigente o en Radicación\" (defecto)",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Cupo de Crédito",
-        "expected": ""
-      },
-      {
-        "action": "When affiliation-validations se llama con grupoProducto CUPO",
-        "expected": ""
-      },
-      {
-        "action": "Then responde OK y el afiliado sigue a /cupo-de-credito/politicas",
-        "expected": "Mismo resultado que hoy en CERT"
-      }
-    ]
-  },
-  {
-    "title": "TC028 - Cupo activo (bolsillo 31 normal): Consumo deja pasar y Cupo bloquea",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Dato de prueba: CC 52167144 (bolsillo 31 en 1 NORMAL, clave en el banco): el 23/10 pasa ASCARD en dev (Consumo) y CERT (Cupo) la rechaza con \"Afiliado con cupo activo\". Respaldo con clave: CC 1095915781, CC 79528108, CC 52526685, CC 1097397286 o CC 1140814422\n- Referencia: HU 225425, escenario 4 y punto 4 de la descripción (estados de cupo)",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado entra por /consumo/libre-inversion/onboarding",
-        "expected": ""
-      },
-      {
-        "action": "When card-validations se llama con grupoProducto CONSUMO",
-        "expected": ""
-      },
-      {
-        "action": "Then responde OK y el afiliado continúa (si pasa SIIF)",
-        "expected": "No se bloquea por tener cupo activo"
-      },
-      {
-        "action": "And al entrar con la misma cédula por /cupo-de-credito/onboarding, card-validations responde INVALID_REQUIREMENTS \"Afiliado con cupo activo\" y se muestra la casuística Redeban de Cupo",
-        "expected": "Cupo sin cambios"
-      }
-    ]
-  },
-  {
-    "title": "TC029 - Libre Inversión: tarjeta multiservicios no activa (CARD_STATUS) [resultado por confirmar]",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- El afiliado pasa SAP; su tarjeta multiservicios no está activa en ASCARD\n- Dato de prueba: CE 382429 (pasa SAP y SIIF; ASCARD CARD_STATUS en dev el 23/10; clave en el banco). Sin clave: CC 1024539415 o CC 75103224. CC 1015392154 ya no sirve: el 23/10 pasa ASCARD\n- Referencia: HU 225425, escenario 4 y Excel \"Validaciones de caja V2\" (estado de tarjeta: \"No aplica para consumo\")\n- Nota: el código de Consumo sí bloquea por CARD_STATUS y Figma no tiene pantalla para este caso: confirmar con la PO si debe pasar o bloquear",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
-        "expected": ""
-      },
-      {
-        "action": "When card-validations responde CARD_STATUS \"Tarjeta multiservicios no activa\"",
-        "expected": ""
-      },
-      {
-        "action": "Then el resultado coincide con lo que defina la PO",
-        "expected": "Hoy: pantalla \"Lo sentimos / Verifica el estado de tu Tarjeta de Afiliación Multiservicios...\""
-      }
-    ]
-  },
-  {
-    "title": "TC030 - Cada producto envía su grupoProducto e idProducto a las validaciones",
-    "steps": [
-      {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Con DevTools > Network abierto\n- Dato de prueba: CC 52335676 (el de TC001)\n- Referencia: HU 225425, criterios técnicos (parametrización por producto) y tarea 226676",
-        "expected": ""
-      },
-      {
-        "action": "Given el afiliado entra por cada ruta: /consumo/libre-inversion, /consumo/compra-de-cartera, /consumo/mujeres y /cupo-de-credito",
-        "expected": ""
-      },
-      {
-        "action": "When se llaman affiliation-validations, card-validations y product-validations",
-        "expected": ""
-      },
-      {
-        "action": "Then Libre Inversión envía \"grupoProducto\": \"CONSUMO\" con \"idProducto\": 1; Compra de Cartera, 2; Mujeres, 72",
-        "expected": "Los tres request de cada producto llevan el mismo par"
-      },
-      {
-        "action": "And Cupo envía \"grupoProducto\": \"CUPO\" sin idProducto",
-        "expected": ""
+        "action": "And «Cuota mensual» es el monto del GET e incluye la extraprima",
+        "expected": "Cuota sin extraprima + extraprima (Figma 11.1)"
       },
       {
-        "action": "And en Consumo no se escribe la cookie de tipo de solicitud (caseType) y la respuesta de ASCARD no trae tipoSolicitud ni tarjetaAmparada",
+        "action": "And no se muestra el link «Ajustar valor y plazo»",
         "expected": ""
       }
     ]
   },
   {
-    "title": "TC031 - Las validaciones se cortan en el primer rechazo",
+    "title": "TC010 - Libre Inversión: oferta en modalidad No libranza",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Dato de prueba: CC 80833648 (falla SAP, ASCARD y SIIF: en el front solo debe verse la llamada a SAP; clave en el banco) o CC 80057089\n- Referencia: HU 225425; orden SAP > ASCARD > SIIF",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad No libranza",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión desde el Onboarding de Libre Inversión",
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
         "expected": ""
       },
       {
-        "action": "When affiliation-validations responde VALIDATION_ERROR",
+        "action": "When se muestra la oferta",
         "expected": ""
       },
       {
-        "action": "Then card-validations y product-validations no se llaman",
-        "expected": "Network solo muestra la llamada de SAP"
+        "action": "Then la fila «Modalidad» dice «No libranza»",
+        "expected": ""
       },
       {
-        "action": "And se cierra la sesión del afiliado al mostrar la pantalla de rechazo",
-        "expected": "Se borra el token; recargar lleva al Onboarding"
+        "action": "And su modal se titula «Modalidad no libranza»",
+        "expected": "«Es el pago de tus cuotas directamente por tu cuenta, a través de los canales habilitados por Colsubsidio. Tú eliges el canal que más te convenga cada mes.»"
       }
     ]
   },
   {
-    "title": "TC032 - Retanqueo: cada producto solo mira sus propios créditos (variantes)",
+    "title": "TC011 - Libre Inversión: cada condición de la oferta abre su modal informativo",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/{producto}/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Regla acordada para las pruebas (22/10): cada producto solo cuenta sus propios créditos con saldo; el producto Mujeres no tiene retanqueo\n- Variante A: pide Compra de Cartera y tiene saldo en un crédito de Compra de Cartera\n- Variante B: pide Libre Inversión y solo tiene saldo en un crédito de Compra de Cartera\n- Variante C: pide Libre Inversión y solo tiene saldo en un crédito de Mujeres\n- Variante D: pide Mujeres y tiene saldo en un crédito de Libre Inversión\n- Dato de prueba: A y B: CC 396301, CC 230280 o CC 512373 (Compra de Cartera con saldo). Por API, con idProducto 2 dan MANDATORY_REFINANCE y con idProducto 1 el mensaje de moras; en el front no llegan a SIIF porque ASCARD las rechaza por tarjeta no activa (346393 igual). C: CC 1032410060 (crédito de Mujeres 657 con saldo, al día; clave en el banco): pide Libre Inversión y SIIF responde OK. D: CC 1122651592 (en mora; clave en el banco): pide Mujeres y SIIF responde INVALID_REQUIREMENTS, no MANDATORY_REFINANCE; al día: CC 1069734918 (sin clave), SIIF responde OK con idProducto 72\n- Referencia: HU 225425 rev 29, escenario 6, con la lectura acordada\n- Nota: medido en dev el 23/10. Para A y B en el front hace falta pedir a datos un afiliado con Compra de Cartera con saldo y tarjeta activa. 1032410060 es hombre en SAP: no puede pedir Mujeres",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada y extraprima mayor a 0",
         "expected": ""
       },
       {
-        "action": "Given el afiliado inicia sesión en el producto de cada variante",
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
         "expected": ""
       },
       {
-        "action": "When se validan sus créditos con Colsubsidio",
+        "action": "When abre el modal de «Cuota mensual»",
         "expected": ""
       },
       {
-        "action": "Then en la variante A solo se ve la pantalla de carga y se abre el formulario CFA",
-        "expected": "Sin mensaje; con \"Atrás\" no se vuelve a la pantalla de validaciones"
+        "action": "Then se ve «¿Qué es la cuota mensual?» y el botón «Entendido»",
+        "expected": "«Es el valor que pagas cada mes e incluye el pago de tu crédito y los seguros asociados. Ten en cuenta que el valor de la cuota puede variar con el tiempo.»"
       },
       {
-        "action": "And en las variantes B, C y D no hay redirección al CFA",
-        "expected": "Si el afiliado está al día, continúa a políticas; si está en mora, ve el mensaje de moras"
+        "action": "And el modal de «Seguros mensuales» se titula «Seguros de tu crédito» y trae el link «Conoce más sobre los seguros»",
+        "expected": "«Tu crédito incluye un seguro de vida que paga el saldo de tu deuda en caso de fallecimiento o incapacidad total y permanente. Si eres dependiente, también incluye un seguro de desempleo que cubre tus cuotas hasta por 9 meses. El valor de los seguros puede variar con el tiempo.»"
+      },
+      {
+        "action": "And el modal de «Extraprima» se titula «¿Qué es la extraprima?»",
+        "expected": "«Es un valor adicional al costo de tu seguro de vida. Aplica cuando la aseguradora valora de manera especial las condiciones de salud que declaraste. Este valor se incluye en tu cuota mensual.»"
+      },
+      {
+        "action": "And el modal de «Tasa N.M.V.» se titula «Tasa nominal mes vencido» y trae el link «Consultar tasas actualizadas»",
+        "expected": "«Es la tasa de interés que se aplica al saldo restante al final de cada mes. La tasa presentada es representativa y varía mes a mes.»"
+      },
+      {
+        "action": "And el modal de «Tasa E.A.» se titula «Tasa efectiva anual»",
+        "expected": "«Es el costo total de un crédito expresado como porcentaje anual. La tasa presentada es representativa y varía mes a mes.»"
+      },
+      {
+        "action": "And el modal de «Comisión FGA» se titula «Comisión FGA Fondo de Garantías»",
+        "expected": "«Es el valor que se cobra por el respaldo del FGA (Fondo de Garantías), que actúa como fiador de tu crédito y facilita su aprobación. Su valor se suma al monto que solicitaste.»"
+      },
+      {
+        "action": "And el modal de «Valor a desembolsar» se titula «¿Qué es el valor a desembolsar?»",
+        "expected": "«Es el dinero que te consignaremos en tu cuenta bancaria una vez se apruebe tu solicitud. Este valor no incluye la comisión del FGA (Fondo de Garantías).»"
+      },
+      {
+        "action": "And el modal de «Modalidad» (libranza) se titula «Modalidad libranza»",
+        "expected": "«Es el pago de tus cuotas mediante descuento directo de tu salario. Por el convenio de tu empresa con Colsubsidio, tu crédito cuenta con una tasa preferencial.»"
+      },
+      {
+        "action": "And cada modal se cierra con «Entendido» y la oferta queda igual",
+        "expected": ""
       }
     ]
   },
   {
-    "title": "TC033 - Libre Inversión: no se puede saltar la pantalla de validaciones",
+    "title": "TC012 - Libre Inversión: la oferta de Consumo no muestra elementos de Cupo",
     "steps": [
       {
-        "action": "Precondiciones:\n- Ambiente Desarrollo: https://d2b80yrnend1dj.cloudfront.net/loans-dev-solicitud (front feat/consumer-loans y eligibility de develop)\n- Entrada: /consumo/libre-inversion/onboarding > \"Comenzar solicitud\" > login con cuenta CIAM (clave conocida)\n- La cédula no tiene solicitudes en curso (confirmar con /request/check)\n- Referencia: HU 225425, escenario 1 (las validaciones son paso obligatorio)",
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
         "expected": ""
       },
       {
-        "action": "Given un afiliado sin sesión en Libre Inversión",
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
         "expected": ""
       },
       {
-        "action": "When abre directamente /consumo/libre-inversion/politicas",
+        "action": "When revisa la pantalla completa en desktop y mobile",
         "expected": ""
       },
       {
-        "action": "Then lo redirige al Onboarding de Libre Inversión",
-        "expected": "HTTP 307 a /consumo/libre-inversion/onboarding"
+        "action": "Then no aparece el selector de opciones de pago (cuota fija o variable)",
+        "expected": ""
       },
       {
-        "action": "And un afiliado que se acaba de rechazar en validaciones tampoco ve políticas al escribir esa URL",
-        "expected": "No se crea caso en validate-request"
+        "action": "And no aparecen la cuota de manejo, la fecha de pago ni el ciclo de facturación",
+        "expected": ""
+      },
+      {
+        "action": "And los textos hablan de «crédito», no de «cupo»",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC013 - Libre Inversión: error al consultar la oferta muestra el mensaje con reintento",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada\n- DevTools para simular 404 y 500 en el GET de oferta",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When el GET de oferta responde 404",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «¡Lo sentimos!» con «Tu oferta no está disponible en este momento. Inténtalo nuevamente en unos minutos. Si el error persiste, contáctanos en nuestras líneas de atención.»",
+        "expected": "Cód. error 404, botón «Conocer líneas de atención» y opción «Volver»"
+      },
+      {
+        "action": "And con «Volver» se vuelve a consultar la oferta",
+        "expected": "Nueva petición al GET en Network"
+      },
+      {
+        "action": "When el GET de oferta responde 500",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «¡Lo sentimos!» con «Presentamos inconvenientes técnicos, inténtalo nuevamente en unos minutos. Si el error persiste, contáctanos en nuestras líneas de atención.»",
+        "expected": "Cód. error 500. No se puede «Aceptar crédito»"
+      }
+    ]
+  },
+  {
+    "title": "TC014 - Libre Inversión: falla del contenido de Drupal en la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada\n- DevTools para bloquear peticiones",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When se bloquea una de las peticiones de contenido: consumo/hito/2, v2/listas/creditos_consumo o v2/listas_modales/modales_personalizacion_consumo",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra el mensaje de error con opción de reintentar",
+        "expected": "No se muestra una oferta incompleta"
+      },
+      {
+        "action": "When se quita el bloqueo y se reintenta",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra la oferta completa",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC015 - Libre Inversión: oferta en mobile y accesibilidad",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada\n- Desktop y mobile (375 px)",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
+        "expected": ""
+      },
+      {
+        "action": "When recorre la oferta en mobile",
+        "expected": ""
+      },
+      {
+        "action": "Then la maquetación coincide con Figma mobile, sin scroll horizontal ni textos cortados",
+        "expected": ""
+      },
+      {
+        "action": "And con el teclado se llega a «Ajustar valor y plazo», a cada condición, a «Aceptar crédito» y a «Abandonar solicitud»",
+        "expected": "Foco visible en cada elemento; Enter abre los modales"
+      },
+      {
+        "action": "And los montos y tasas tienen el formato de Figma",
+        "expected": "Moneda con apóstrofe en los millones y punto en los miles (ej. $10’238.000); tasas con coma decimal y «%»"
+      }
+    ]
+  },
+  {
+    "title": "TC016 - Libre Inversión: la oferta coincide con el resultado del motor registrado en Bizagi",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When se muestra la oferta",
+        "expected": ""
+      },
+      {
+        "action": "Then cada valor de la pantalla es igual al campo del GET de oferta",
+        "expected": "valorAprobadoConFGA, cantidadCuotas, monto, seguros, valorExtraPrima, tasaNMV, tasaEA, comisionFGA, montoAprobado, modalidad"
+      },
+      {
+        "action": "And el GET coincide con el resultado del motor del caso en Bizagi",
+        "expected": "sResultadoSinProcesar del caso"
+      },
+      {
+        "action": "And la pantalla corresponde a la oferta de Consumo, no a la de Cupo",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC017 - Libre Inversión: el modal «Ajustar valor y plazo» abre con los rangos y los intentos",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Ajustar valor y plazo»",
+        "expected": ""
+      },
+      {
+        "action": "Then se abre el modal con el valor aprobado y el plazo aprobado precargados",
+        "expected": ""
+      },
+      {
+        "action": "And la ayuda del valor dice «Mínimo $[valor mínimo del producto] - Máximo aprobado $[monto aprobado sin FGA]»",
+        "expected": ""
+      },
+      {
+        "action": "And la ayuda del plazo dice «Mínimo [plazo aprobado] meses - Máximo [plazo máximo del producto] meses»",
+        "expected": ""
+      },
+      {
+        "action": "And se ve la alerta azul «Tienes [n] intentos para ajustar el valor y el plazo. Al modificarlos, los valores de tu crédito pueden cambiar.»",
+        "expected": ""
+      },
+      {
+        "action": "And «Actualizar solicitud» está deshabilitado hasta que se cambie un dato",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC018 - Libre Inversión: valor o plazo fuera de rango no deja actualizar",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima",
+        "expected": ""
+      },
+      {
+        "action": "Given el modal «Ajustar valor y plazo» está abierto",
+        "expected": ""
+      },
+      {
+        "action": "When escribe un valor mayor al aprobado y un plazo menor al aprobado",
+        "expected": ""
+      },
+      {
+        "action": "Then los dos campos muestran «Ingresa un valor dentro del rango establecido»",
+        "expected": "«Actualizar solicitud» deshabilitado"
+      },
+      {
+        "action": "When escribe un valor menor al mínimo",
+        "expected": ""
+      },
+      {
+        "action": "Then el campo de valor muestra el mismo error",
+        "expected": ""
+      },
+      {
+        "action": "And no se llama al servicio de ajuste ni se gasta un intento",
+        "expected": "Sin petición a offer-adjustment en Network"
+      }
+    ]
+  },
+  {
+    "title": "TC019 - Libre Inversión: «Restablecer» devuelve el campo al valor aprobado",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado cambió el valor y el plazo en el modal",
+        "expected": ""
+      },
+      {
+        "action": "When usa «Restablecer» en el campo de valor",
+        "expected": ""
+      },
+      {
+        "action": "Then el campo vuelve al valor aprobado y desaparece el error",
+        "expected": ""
+      },
+      {
+        "action": "And el plazo modificado no cambia",
+        "expected": ""
+      },
+      {
+        "action": "When restablece también el plazo",
+        "expected": ""
+      },
+      {
+        "action": "Then el plazo vuelve al aprobado y «Actualizar solicitud» queda deshabilitado",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC020 - Libre Inversión: ajuste exitoso recalcula y actualiza la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima, con intentos disponibles",
+        "expected": ""
+      },
+      {
+        "action": "Given el modal «Ajustar valor y plazo» está abierto",
+        "expected": ""
+      },
+      {
+        "action": "When baja el valor y sube el plazo dentro del rango y hace clic en «Actualizar solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then el botón muestra «Cargando...» mientras se recalcula",
+        "expected": "POST offer-adjustment con idCaso, valor y plazo"
+      },
+      {
+        "action": "And el modal se cierra y aparece el toast verde «Actualizaste el valor y el plazo exitosamente.» durante 3 segundos",
+        "expected": ""
+      },
+      {
+        "action": "And la oferta muestra los valores del recálculo",
+        "expected": "Valor aprobado + FGA, plazo, cuota mensual, seguros, comisión FGA y valor a desembolsar de la respuesta del servicio"
+      }
+    ]
+  },
+  {
+    "title": "TC021 - Libre Inversión: error al recalcular conserva la última oferta válida",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima\n- DevTools para simular 500 en offer-adjustment",
+        "expected": ""
+      },
+      {
+        "action": "Given el modal «Ajustar valor y plazo» está abierto con valores válidos",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Actualizar solicitud» y el servicio de ajuste falla",
+        "expected": ""
+      },
+      {
+        "action": "Then aparece el toast rojo «Hubo un inconveniente al actualizar tu crédito. Intenta nuevamente.» durante 3 segundos",
+        "expected": ""
+      },
+      {
+        "action": "And la oferta conserva los valores anteriores",
+        "expected": ""
+      },
+      {
+        "action": "And el intento fallido no se descuenta",
+        "expected": "La alerta mantiene el mismo número de intentos"
+      }
+    ]
+  },
+  {
+    "title": "TC022 - Libre Inversión: las alertas de intentos cambian de azul a amarilla y a roja",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima, con [n] intentos de ajuste",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado tiene [n] intentos de ajuste",
+        "expected": "Alerta azul «Tienes [n] intentos…»"
+      },
+      {
+        "action": "When hace ajustes exitosos hasta que le quedan 2 intentos y abre el modal",
+        "expected": ""
+      },
+      {
+        "action": "Then la alerta azul dice «Tienes 2 intentos para ajustar el valor y el plazo. Al modificarlos, los valores de tu crédito pueden cambiar.»",
+        "expected": ""
+      },
+      {
+        "action": "When hace otro ajuste y abre el modal",
+        "expected": ""
+      },
+      {
+        "action": "Then se ve la alerta amarilla «Te queda un intento para ajustar el valor y el plazo. Al modificarlo, los valores de tu crédito pueden cambiar.»",
+        "expected": ""
+      },
+      {
+        "action": "When hace el último ajuste y abre el modal",
+        "expected": ""
+      },
+      {
+        "action": "Then se ve la alerta roja «Ya no tienes intentos para ajustar el valor y el plazo. Puedes seleccionar nuevamente el valor aprobado o alguna de las opciones que has calculado.»",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC023 - Libre Inversión: repetir una opción ya calculada no gasta intento",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima, con intentos disponibles",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado ya calculó una opción de valor y plazo",
+        "expected": ""
+      },
+      {
+        "action": "When vuelve a escribir exactamente esos valores y hace clic en «Actualizar solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then la oferta muestra esa opción",
+        "expected": ""
+      },
+      {
+        "action": "And no se llama al servicio de ajuste",
+        "expected": "Sin petición a offer-adjustment en Network"
+      },
+      {
+        "action": "And el número de intentos disponibles no cambia",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC024 - Libre Inversión: con los intentos agotados solo se elige entre el valor aprobado y las opciones calculadas",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima, con todos los intentos gastados",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado gastó todos los intentos",
+        "expected": ""
+      },
+      {
+        "action": "When abre el modal de ajuste",
+        "expected": ""
+      },
+      {
+        "action": "Then en lugar de los campos aparece el selector «¿Qué valor y plazo deseas usar?»",
+        "expected": "Ayuda: «Valor aprobado $[valor], [plazo] meses»"
+      },
+      {
+        "action": "And las opciones son el valor aprobado y cada opción calculada, ordenadas por valor y luego por plazo",
+        "expected": "Formato: «$[valor], [plazo] meses»"
+      },
+      {
+        "action": "When elige una opción y hace clic en «Actualizar solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then la oferta muestra esa opción sin llamar al servicio de ajuste",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC025 - Libre Inversión: los intentos gastados se mantienen al recargar la página",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima, con al menos un ajuste hecho",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado hizo ajustes en la oferta",
+        "expected": ""
+      },
+      {
+        "action": "When recarga la página (F5)",
+        "expected": ""
+      },
+      {
+        "action": "Then el GET de oferta trae en ajustarCupo los intentos ejecutados y los resultados de los ajustes",
+        "expected": ""
+      },
+      {
+        "action": "And al abrir el modal la alerta corresponde a los intentos que quedan",
+        "expected": ""
+      },
+      {
+        "action": "And la oferta muestra el valor y el plazo aprobados por el motor",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC026 - Libre Inversión: cerrar el modal de ajuste sin ajustar",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado cambió valor y plazo en el modal sin actualizar",
+        "expected": ""
+      },
+      {
+        "action": "When cierra el modal con la X",
+        "expected": "El modal se cierra"
+      },
+      {
+        "action": "And repite con «Salir sin ajustar» y con clic afuera del modal",
+        "expected": "En los tres casos el modal se cierra"
+      },
+      {
+        "action": "Then la oferta no cambia, no se llama al servicio de ajuste y no se gasta intento",
+        "expected": ""
+      },
+      {
+        "action": "And al volver a abrir el modal se ven el valor y el plazo de la oferta vigente",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC027 - Libre Inversión: modal de ajuste en mobile y con teclado",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima\n- Desktop y mobile (375 px)",
+        "expected": ""
+      },
+      {
+        "action": "Given el modal «Ajustar valor y plazo» está abierto",
+        "expected": ""
+      },
+      {
+        "action": "When se navega con Tab",
+        "expected": ""
+      },
+      {
+        "action": "Then el foco queda dentro del modal y vuelve al link «Ajustar valor y plazo» al cerrarlo",
+        "expected": ""
+      },
+      {
+        "action": "And los errores de los campos y el estado «Cargando...» se anuncian al lector de pantalla",
+        "expected": ""
+      },
+      {
+        "action": "And después de actualizar, el lector anuncia los nuevos valores de la oferta",
+        "expected": ""
+      },
+      {
+        "action": "When se abre en mobile",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra como panel inferior que se adapta al teclado sin tapar los campos ni los botones",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC028 - Libre Inversión: preexistencia declarada no permite ajustar la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada sin extraprima\n- Condición médica «Sí» en Políticas",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado recorrió onboarding, login, validaciones, políticas e información personal y radicó la solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When se muestra la oferta",
+        "expected": ""
+      },
+      {
+        "action": "Then no se muestra el link «Ajustar valor y plazo»",
+        "expected": ""
+      },
+      {
+        "action": "And el afiliado solo puede aceptar la oferta tal como fue aprobada",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC029 - Libre Inversión: «Aceptar crédito» con la oferta ajustada conserva las condiciones elegidas",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, sin extraprima",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado ajustó el valor y el plazo y la oferta muestra los valores del ajuste",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Aceptar crédito»",
+        "expected": ""
+      },
+      {
+        "action": "Then pasa a «Información para desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "And «Valor a desembolsar» es el del ajuste",
+        "expected": ""
+      },
+      {
+        "action": "And la pantalla «Acepta y firma» muestra el valor, el plazo y la cuota del ajuste, con la etiqueta «Valor aprobado + FGA»",
+        "expected": "HU 225428"
+      }
+    ]
+  },
+  {
+    "title": "TC030 - Libre Inversión: información para desembolso en libranza",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad libranza",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Aceptar crédito»",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «Información para desembolso» con «Entidad financiera», «Tipo de cuenta», «Número de cuenta» y «Valor a desembolsar»",
+        "expected": "Paso 2 de 4, botones «Volver» y «Continuar»"
+      },
+      {
+        "action": "And la lista de entidades sale de debt-consolidation-entities/disbursement, en orden alfabético",
+        "expected": ""
+      },
+      {
+        "action": "And «Tipo de cuenta» tiene solo Ahorros y Corriente",
+        "expected": ""
+      },
+      {
+        "action": "And «Valor a desembolsar» está bloqueado con el valor de la oferta aceptada",
+        "expected": ""
+      },
+      {
+        "action": "And la casilla «Declaro que soy titular de la cuenta registrada y autorizo libre, expresa e irrevocablemente a Colsubsidio para consignar en ella, el valor del desembolso del crédito en caso de ser aprobado.» empieza sin marcar",
+        "expected": ""
+      },
+      {
+        "action": "And no aparece la pregunta de débito automático",
+        "expected": "Con libranza la cuota se descuenta por nómina"
+      }
+    ]
+  },
+  {
+    "title": "TC031 - Libre Inversión: «Continuar» solo se habilita con los datos de desembolso completos",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad libranza",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en «Información para desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "When deja vacío uno de los campos: entidad, tipo o número de cuenta",
+        "expected": ""
+      },
+      {
+        "action": "Then «Continuar» queda deshabilitado",
+        "expected": "Probar cada campo por separado"
+      },
+      {
+        "action": "When escribe letras en «Número de cuenta»",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «Ingresa solo números»",
+        "expected": ""
+      },
+      {
+        "action": "When escribe un número de cuenta de 7 dígitos",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «El número de cuenta debe tener mínimo 8 dígitos»",
+        "expected": "El campo acepta máximo 17 dígitos"
+      },
+      {
+        "action": "When completa los tres campos con un número de cuenta válido y no marca la casilla de titularidad",
+        "expected": ""
+      },
+      {
+        "action": "Then «Continuar» sigue deshabilitado",
+        "expected": ""
+      },
+      {
+        "action": "When marca la casilla",
+        "expected": ""
+      },
+      {
+        "action": "Then «Continuar» se habilita",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC032 - Libre Inversión: desembolso en No libranza sin débito automático",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad No libranza",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado aceptó una oferta No libranza",
+        "expected": ""
+      },
+      {
+        "action": "When se muestra «Información para desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "Then aparece «¿Deseas débito automático para pagar tus cuotas mensuales?» con las opciones Sí y No sin marcar",
+        "expected": ""
+      },
+      {
+        "action": "And con la cuenta completa y la casilla marcada, «Continuar» sigue deshabilitado mientras no se responda la pregunta",
+        "expected": ""
+      },
+      {
+        "action": "When responde «No»",
+        "expected": ""
+      },
+      {
+        "action": "Then «Continuar» se habilita y no aparecen campos de débito",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC033 - Libre Inversión: débito automático en la misma cuenta del desembolso",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad No libranza",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado completó la cuenta de desembolso en No libranza",
+        "expected": ""
+      },
+      {
+        "action": "When responde «Sí» a la pregunta del débito automático",
+        "expected": ""
+      },
+      {
+        "action": "Then aparece «Cuenta para generar débito automático» con las opciones «Misma cuenta del desembolso» y «Otra cuenta bancaria»",
+        "expected": ""
+      },
+      {
+        "action": "When elige «Misma cuenta del desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "Then aparece la casilla de autorización de débito sin marcar",
+        "expected": "«Declaro que soy titular de la cuenta registrada y autorizo libre, expresa e irrevocablemente a Colsubsidio para debitar automáticamente de ella, el valor de la cuota mensual del crédito en caso de ser aprobado.»"
+      },
+      {
+        "action": "And se ve la alerta «Esta autorización no libera al deudor para que en caso de no generarse el débito de la cuenta, cumpla con el pago de las cuotas en las fechas fijadas en el plan de pagos, haciendo uso de la red dispuesta por Colsubsidio para este fin.»",
+        "expected": ""
+      },
+      {
+        "action": "And «Continuar» se habilita solo con las dos casillas marcadas",
+        "expected": "Titularidad del desembolso y autorización del débito"
+      }
+    ]
+  },
+  {
+    "title": "TC034 - Libre Inversión: débito automático en otra cuenta bancaria",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad No libranza",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado respondió «Sí» al débito automático",
+        "expected": ""
+      },
+      {
+        "action": "When elige «Otra cuenta bancaria»",
+        "expected": ""
+      },
+      {
+        "action": "Then aparece «Ingresa los datos de tu cuenta bancaria, para el débito automático de tus cuotas mensuales:» con entidad, tipo y número de cuenta",
+        "expected": ""
+      },
+      {
+        "action": "And «Continuar» queda deshabilitado mientras falte un dato de la otra cuenta o la casilla de autorización",
+        "expected": ""
+      },
+      {
+        "action": "When completa la otra cuenta y marca las casillas",
+        "expected": ""
+      },
+      {
+        "action": "Then «Continuar» se habilita",
+        "expected": ""
+      },
+      {
+        "action": "And al volver a «Misma cuenta del desembolso» desaparecen los campos de la otra cuenta",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC035 - Libre Inversión: «Volver» desde información para desembolso regresa a la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en «Información para desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Volver»",
+        "expected": ""
+      },
+      {
+        "action": "Then regresa a la oferta con las condiciones que había aceptado",
+        "expected": ""
+      },
+      {
+        "action": "And no se gastan intentos de ajuste ni se vuelve a consultar el motor",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic de nuevo en «Aceptar crédito»",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra el formulario de desembolso",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC036 - Libre Inversión: «Abandonar solicitud» desde la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en la oferta (https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion/personalizacion-oferta)",
+        "expected": ""
+      },
+      {
+        "action": "When hace clic en «Abandonar solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then se abre el modal «¿En verdad quieres abandonar tu solicitud?»",
+        "expected": "«Al abandonar la solicitud perderás la información que has completado hasta el momento.» Botones «Continuar Solicitud» y «Abandonar solicitud»"
+      },
+      {
+        "action": "When elige «Continuar Solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then el modal se cierra y la oferta queda igual",
+        "expected": ""
+      },
+      {
+        "action": "When vuelve a abrirlo y elige «Abandonar solicitud»",
+        "expected": ""
+      },
+      {
+        "action": "Then se cancela la solicitud y se abre en una pestaña nueva la encuesta de motivo de abandono",
+        "expected": "POST cancel-request en Network; encuesta https://colsubsidio.az1.qualtrics.com/jfe/form/SV_doOxqYYtNKmLZjw"
+      },
+      {
+        "action": "And el caso queda cancelado por el afiliado en Bizagi, no como negación crediticia",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC037 - Libre Inversión: al continuar se envían a Bizagi la oferta aceptada, el desembolso y las declaraciones",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado aceptó la oferta (con un ajuste) y diligenció la información para desembolso",
+        "expected": ""
+      },
+      {
+        "action": "When termina datos adicionales y se envía POST …/product/1/request/offer-config",
+        "expected": ""
+      },
+      {
+        "action": "Then el body trae la oferta aceptada con el identificador del ajuste elegido",
+        "expected": "Sin ajuste, el identificador va vacío"
+      },
+      {
+        "action": "And trae la cuenta de desembolso (entidad, tipo, número y valor) y la marca de la casilla de titularidad",
+        "expected": ""
+      },
+      {
+        "action": "And trae el débito automático (o su ausencia), con la marca de la casilla de autorización del débito, y los datos PEP",
+        "expected": ""
+      },
+      {
+        "action": "And el caso en Bizagi queda con esos datos y con las dos marcas de declaración para la reportería",
+        "expected": "Consultar el caso en Bizagi"
+      }
+    ]
+  },
+  {
+    "title": "TC038 - Libre Inversión: retomar la solicitud mientras el motor evalúa termina en la oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado cerró el navegador mientras el motor evaluaba su solicitud",
+        "expected": ""
+      },
+      {
+        "action": "When vuelve a ingresar y la retoma lo lleva a la personalización de la oferta",
+        "expected": ""
+      },
+      {
+        "action": "Then se muestra «Estamos revisando tu solicitud. Solo tomará unos segundos»",
+        "expected": ""
+      },
+      {
+        "action": "And al terminar el motor se muestra la oferta sin que el afiliado tenga que recargar",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC039 - [API] engine-score de consumo: respuesta aprobada del motor avanza el caso en Bizagi",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- POST https://platform-test-internal.colsubsidio.com/loans/loan-offer/internal/v1/loans/consumer/engine-score\n- Caso de Libre Inversión en la actividad de resultado del motor en Bizagi",
+        "expected": ""
+      },
+      {
+        "action": "Given el motor envía decision OK con un producto de Libre Inversión y planInteres \"0305\", codigoTasa \"0203\" y codigoProductoSiif \"0360\"",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el POST a consumer/engine-score",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 con almacenarOferta.idCaso igual al caso",
+        "expected": "{\"resultado\":[{\"codigo\":200,\"descripcion\":\"OK\"}],\"almacenarOferta\":{\"idCaso\":\"…\"}}"
+      },
+      {
+        "action": "And el caso avanza en Bizagi y xConsumoMotor queda con una fila del producto",
+        "expected": ""
+      },
+      {
+        "action": "And planInteres, codigoTasa y codigoProductoSiif conservan los ceros a la izquierda",
+        "expected": "\"0305\", \"0203\", \"0360\""
+      },
+      {
+        "action": "And sResultadoSinProcesar queda con la respuesta del motor",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC040 - [API] engine-score de consumo: Zona Gris y rechazo sin productos",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- POST https://platform-test-internal.colsubsidio.com/loans/loan-offer/internal/v1/loans/consumer/engine-score\n- Dos casos de Libre Inversión en la actividad de resultado del motor",
+        "expected": ""
+      },
+      {
+        "action": "Given el motor envía decision \"ZonaGris\" con un producto",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el POST",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 y Bizagi recibe la decisión ZONA_GRIS",
+        "expected": ""
+      },
+      {
+        "action": "Given el motor envía decision \"RECHAZO\" con productos vacío y un motivoResultado",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el POST",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 y Bizagi recibe la decisión sin productos y con el motivo",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC041 - [API] engine-score de consumo: validaciones del request responden 400",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- POST https://platform-test-internal.colsubsidio.com/loans/loan-offer/internal/v1/loans/consumer/engine-score",
+        "expected": ""
+      },
+      {
+        "action": "Given un request de consumo válido como base",
+        "expected": ""
+      },
+      {
+        "action": "When se envía sin idCaso, tipoIdentificacion, numeroIdentificacion, decision, motivoResultado, categoria o productos (uno por request)",
+        "expected": ""
+      },
+      {
+        "action": "Then cada request responde 400 LOF0002 con el mensaje del campo",
+        "expected": "Ej.: «idCaso no debe estar vacio», «productos no debe ser nulo»"
+      },
+      {
+        "action": "When decision o categoria traen un valor fuera de lo permitido, productos trae dos elementos, una marca trae un valor distinto de SI/NO o un seguro viene sin tipo, nombre o valor",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 400 LOF0002",
+        "expected": "«productos debe tener maximo un elemento» en el caso de dos productos"
+      },
+      {
+        "action": "When el idCaso no existe en Bizagi",
+        "expected": ""
+      },
+      {
+        "action": "Then responde un error 5xx con errores[] y no 200",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC042 - [API] GET oferta de consumo: contrato de Libre Inversión",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- GET https://platform-test-external.colsubsidio.com/loans/loan-offer/external/v1/product/1/request/offer/{idCaso}\n- Caso de Libre Inversión con respuesta aprobada del motor",
+        "expected": ""
+      },
+      {
+        "action": "Given el caso tiene la respuesta del motor de Libre Inversión",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el GET con product/1",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 con los datos bajo obtenerOfertaCredito",
+        "expected": ""
+      },
+      {
+        "action": "And montoAprobado, valorAprobadoConFGA, seguros, monto, cantidadCuotas, tasaNMV, tasaEA y modalidad son los del motor, sin cálculos",
+        "expected": ""
+      },
+      {
+        "action": "And trae comisionFGA y no trae cargoFijoFGAMujeres",
+        "expected": ""
+      },
+      {
+        "action": "And valorExtraPrima es 0.0 si el motor no la envió",
+        "expected": ""
+      },
+      {
+        "action": "And opcionesPago tiene un solo elemento con idProducto \"1\" y nombreProducto LIBRE_INVERSION",
+        "expected": ""
+      },
+      {
+        "action": "And no aparecen campos de Cupo",
+        "expected": "cuotaManejo, fechaVigencia, novedad, tipoPago, tasaAvanceNMV, cicloFacturacion, productoActual, productoAprobado, marcasCambio"
+      },
+      {
+        "action": "And trae ajustarCupo con intentosPermitidos, intentosEjecutados y resultadosAjustes",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC043 - [API] GET oferta de consumo: responde 404 cuando no hay oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- GET https://platform-test-external.colsubsidio.com/loans/loan-offer/external/v1/product/1/request/offer/{idCaso}",
+        "expected": ""
+      },
+      {
+        "action": "Given un idCaso que no existe",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el GET con product/1",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 sin body",
+        "expected": ""
+      },
+      {
+        "action": "Given un caso de consumo sin respuesta del motor",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 sin body",
+        "expected": ""
+      },
+      {
+        "action": "Given un caso con decision RECHAZO y productos vacío",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 sin body",
+        "expected": ""
+      },
+      {
+        "action": "Given un caso de Cupo consultado con product/1",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 sin body",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC044 - [API] GET oferta de consumo: decisión RECHAZO con producto no devuelve oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- GET https://platform-test-external.colsubsidio.com/loans/loan-offer/external/v1/product/1/request/offer/{idCaso}\n- Caso con decision RECHAZO y un producto",
+        "expected": ""
+      },
+      {
+        "action": "Given el motor registró decision RECHAZO con un producto",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el GET con product/1",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 sin body",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC045 - [API] GET oferta de consumo: nombre de subproducto distinto al esperado",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- GET https://platform-test-external.colsubsidio.com/loans/loan-offer/external/v1/product/1/request/offer/{idCaso}\n- Caso con subproducto.nombre distinto de LIBRE_INVERSION",
+        "expected": ""
+      },
+      {
+        "action": "Given el motor registró un nombre de subproducto no reconocido",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el GET con product/1",
+        "expected": ""
+      },
+      {
+        "action": "Then responde un error controlado con errores[] y el código LOF0004",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC046 - [API] offer-adjustment: ajuste exitoso registra el recálculo",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- POST https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/offer-adjustment\n- Caso con oferta ajustable e intentos disponibles",
+        "expected": ""
+      },
+      {
+        "action": "Given el caso tiene intentos disponibles",
+        "expected": ""
+      },
+      {
+        "action": "When se envía {\"idCaso\": \"…\", \"valor\": …, \"plazo\": …} con un valor menor y un plazo mayor a los aprobados",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 con ajusteOferta",
+        "expected": ""
+      },
+      {
+        "action": "And intentosEjecutados aumenta en 1",
+        "expected": ""
+      },
+      {
+        "action": "And resultadosAjustes trae el nuevo resultado con id, valorSolicitado, valorConFga, cuota, plazo, seguros, comisionFga, valorADesembolsar, tasaNMV y tasaEA",
+        "expected": "Para Libre Inversión no viene fgaDiferido"
+      },
+      {
+        "action": "And el GET de oferta muestra el mismo resultado en ajustarCupo",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC047 - [API] offer-adjustment: errores de intentos, caso y Bizagi",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- POST https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/offer-adjustment",
+        "expected": ""
+      },
+      {
+        "action": "Given un caso que ya gastó todos los intentos",
+        "expected": ""
+      },
+      {
+        "action": "When se envía un ajuste nuevo",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 422 LRMGR0023 y no ejecuta el recálculo",
+        "expected": "intentosEjecutados no cambia"
+      },
+      {
+        "action": "Given un idCaso que no existe",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 404 LRMGR00014",
+        "expected": ""
+      },
+      {
+        "action": "Given un caso sin actividad de recálculo en Bizagi",
+        "expected": ""
+      },
+      {
+        "action": "Then responde el error LRMGR00013",
+        "expected": ""
+      },
+      {
+        "action": "And sin idCaso, valor o plazo responde 400",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC048 - [API] entidades para desembolso y para compra de cartera",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA, con token de Apigee y token CIAM\n- GET https://platform-test-external.colsubsidio.com/loans/eligibility/external/v1/debt-consolidation-entities/{entityId}",
+        "expected": ""
+      },
+      {
+        "action": "Given el servicio de entidades en QA",
+        "expected": ""
+      },
+      {
+        "action": "When se consulta con entityId = disbursement",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 200 con las entidades habilitadas para desembolso, ordenadas alfabéticamente por nombreEmpresa",
+        "expected": "Cada elemento trae nombreEmpresa, identificacionEmpresa e id"
+      },
+      {
+        "action": "When se consulta con entityId = obligations",
+        "expected": ""
+      },
+      {
+        "action": "Then responde la lista de obligaciones, distinta de la de desembolso",
+        "expected": "Consultar una y luego la otra"
+      },
+      {
+        "action": "When se consulta con otro valor de entityId",
+        "expected": ""
+      },
+      {
+        "action": "Then responde 400 con el formato de error del servicio",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC049 - [Regresión] Cupo de Crédito: oferta y personalización sin cambios",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/cupo-de-credito\n- Afiliados con oferta de Cupo en creación, aumento y reactivación",
+        "expected": ""
+      },
+      {
+        "action": "Given casos de Cupo con oferta del motor",
+        "expected": ""
+      },
+      {
+        "action": "When se hace el GET con product/2",
+        "expected": ""
+      },
+      {
+        "action": "Then la respuesta mantiene la estructura de Cupo",
+        "expected": "Creación con varias opcionesPago y ciclos; aumento y reactivación con productoActual, productoAprobado y marcasCambio"
+      },
+      {
+        "action": "When se recorre la personalización de la oferta de Cupo",
+        "expected": ""
+      },
+      {
+        "action": "Then se ven las opciones de pago, la cuota de manejo y la fecha de pago",
+        "expected": ""
+      },
+      {
+        "action": "And el flujo de Cupo continúa a datos adicionales sin errores",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "title": "TC050 - [Regresión] Mujeres y Compra de Cartera conservan sus diferencias en la pantalla de oferta",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: Mujeres y Compra de Cartera\n- Afiliados con oferta aprobada en cada producto",
+        "expected": ""
+      },
+      {
+        "action": "Given la oferta de Mujeres",
+        "expected": ""
+      },
+      {
+        "action": "When se muestra",
+        "expected": ""
+      },
+      {
+        "action": "Then la etiqueta es «Valor aprobado» (sin «+ FGA»), el producto «Crédito Mujeres» y la fila FGA muestra el cargo fijo mensual",
+        "expected": "El modal FGA dice «Lo pagas mes a mes, como parte de tu cuota mensual.»"
+      },
+      {
+        "action": "Given la oferta de Compra de Cartera",
+        "expected": ""
+      },
+      {
+        "action": "When abre el modal de ajuste",
+        "expected": ""
+      },
+      {
+        "action": "Then solo se puede ajustar el plazo y las opciones muestran solo el plazo",
+        "expected": "La etiqueta es «Valor aprobado + FGA»"
+      }
+    ]
+  },
+  {
+    "title": "TC051 - Libre Inversión: información para desembolso en mobile y con teclado",
+    "steps": [
+      {
+        "action": "Precondiciones:\n- Ambiente QA: https://dev.colsubsidio.com/creditos/solicitud/consumo/libre-inversion\n- Afiliado habilitado para Libre Inversión, sin solicitud en curso; motor con decisión aprobada, modalidad No libranza\n- Desktop y mobile (375 px)",
+        "expected": ""
+      },
+      {
+        "action": "Given el afiliado está en «Información para desembolso»",
+        "expected": ""
+      },
+      {
+        "action": "When recorre el formulario con Tab",
+        "expected": ""
+      },
+      {
+        "action": "Then el foco pasa en orden por entidad, tipo de cuenta, número de cuenta, casilla de titularidad, pregunta de débito, «Volver» y «Continuar», y siempre es visible",
+        "expected": ""
+      },
+      {
+        "action": "And las listas y las opciones Sí/No se abren y se eligen con el teclado",
+        "expected": ""
+      },
+      {
+        "action": "And cada campo tiene su etiqueta visible y el lector anuncia los mensajes de error al aparecer",
+        "expected": ""
+      },
+      {
+        "action": "When se abre en mobile",
+        "expected": ""
+      },
+      {
+        "action": "Then la maquetación coincide con Figma mobile, sin scroll horizontal y con el teclado sin tapar el campo activo",
+        "expected": ""
       }
     ]
   }

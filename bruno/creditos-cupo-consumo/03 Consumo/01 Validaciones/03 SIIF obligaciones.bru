@@ -1,0 +1,49 @@
+meta {
+  name: 03 SIIF obligaciones
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v1/product-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SIIF de Consumo (externo v1; idProducto obligatorio en CONSUMO).
+  - Con 1 o 2: cualquier crédito con saldo > 0 del mismo subproducto da MANDATORY_REFINANCE
+    (retanqueo, va al CFA).
+  - Con 72: 3 o más créditos de Mujeres (SIIF 657, 699, 710) con saldo dan MAX_CURRENT_WOMEN_LOANS.
+  - La mora da INVALID_REQUIREMENTS "Afiliado con productos en mora". La regla de saldo corre antes.
+  Medido en DEV el 28/10: 52335676 OK; 1122651592 MANDATORY_REFINANCE con 1; 1019055558
+  MANDATORY_REFINANCE con 2 y OK con 72; CE 673434 INVALID_REQUIREMENTS (mora).
+  Expected: 200.
+}

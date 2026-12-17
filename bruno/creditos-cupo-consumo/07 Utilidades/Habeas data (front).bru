@@ -1,0 +1,31 @@
+meta {
+  name: Habeas data (front)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlFront}}/api/habeas-data
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  content-type: application/json
+  Cookie: {{habeasDataCookie}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Registra la aceptación de habeas data (BFF de Next del front, no pasa por Apigee/CIAM). Lo llama
+  el front en políticas, antes del validate.
+  Autenticación por cookie del navegador: {{habeasDataCookie}} (secreto del environment) con
+  xcolsubvarnamex, glt_4_* (SSO), userToken, caseType y validationsSuccess. El userToken dura ~2 h:
+  sacar las cookies frescas de DevTools si da 401/403.
+  Sin body (Content-Length 0).
+  Expected: 200.
+}

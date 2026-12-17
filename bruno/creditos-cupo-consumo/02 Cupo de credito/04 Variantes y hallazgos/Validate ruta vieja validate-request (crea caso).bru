@@ -1,0 +1,36 @@
+meta {
+  name: Validate ruta vieja validate-request (crea caso)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/validate-request
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "canalOrigen": "WEB",
+    "tipoSolicitud": "{{tipoSolicitudCupo}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Ruta anterior al validate (sin grupoProducto). El front ya usa /request/validate; la sigue usando
+  api_flujo_creditos.py. CREA UN CASO REAL si la ruta sigue viva.
+  Expected: 200/202 con crearCaso.idCaso.
+}

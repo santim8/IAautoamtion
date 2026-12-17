@@ -1,0 +1,107 @@
+meta {
+  name: Request Data Consumo[QA]
+  type: http
+  seq: 43
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/1/request/request-data
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "",
+    "idProducto": "1",
+    "documento": {
+      "tipo": "CO1C",
+      "numero": "86041270"
+    },
+    "tipoAfiliacion": "D",
+    "datosPersona": {
+      "contacto": {
+        "correo": "test1270@example.com",
+        "telefono": "3001234567",
+        "canalNotificaciones": "mensaje_texto"
+      },
+      "datosFinancieros": {
+        "salario": "3000000",
+        "preguntaIngresosAdicionales": false,
+        "otrosIngresosLaborales": "3000000"
+      }
+    },
+    "datosSolicitudConsumo": {
+      "empresa": "900100004",
+      "destinoCredito": "vivienda",
+      "valorSolicitado": 3000000,
+      "plazoSolicitado": 36,
+      "aceptacionPreCalculo": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:pre-request {
+  const { data: apigee } = await axios.post(
+    'https://colsubsidio-test.apigee.net/oauth/client_credential/accesstoken?grant_type=client_credentials',
+    'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
+    { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+  );
+  
+  const { data: ciam } = await axios.post(
+    'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
+    {
+      "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+      "cliente": {
+        "nombres": "Diego",
+        "apellidos": "Buitrago",
+        "telefono": "+573043760558",
+        "correo": "correo@ejemplo.com",
+        "documento": { "tipo": "2", "numero": "878787878" }
+      },
+      "empresa": { "documento": { "tipo": "", "numero": "" } },
+      "sesion": { "tiempoSegundos": 7200 },
+      "tipoMarketing": "B2C",
+      "credenciales": { "gigyaApiKey": "4_8iVHMwS2exdEd0YQvlfe-g" }
+    },
+    {
+      headers: {
+        'authorization': `Bearer ${apigee.access_token}`,
+        'content-type': 'application/json',
+        'x-api-key': '816a9aa1-bbe9-4878-bce9-839d4448a2b4'
+      }
+    }
+  );
+  
+  req.setHeader("authorization", ciam.access_token);
+}
+
+docs {
+  Informacion personal de Consumo en QA (back platform-test-external): contacto, ingresos y lo del
+  simulador, sobre el caso que creo Validate Consumo[QA]. Bizagi confirma REQUEST_DATA por el socket.
+  
+  Antes de correr: poner en idCaso el caso en curso de la cedula (202 de Validate Consumo[QA] o
+  consultarCaso de Request Check Consumo[QA]). Con idCaso vacio no toca ningun caso.
+  
+  Body armado con el que manda el front de Consumo (dev, 6/11, CC 91156652):
+  - idProducto: 1 = Libre Inversion, 2 = Compra de Cartera, 72 = Mujeres.
+  - tipoAfiliacion D/I/P/F. Dependiente: salario + otrosIngresosLaborales. Independiente (I): sin
+    otrosIngresosLaborales, con actividadPrincipalIndependiente y origenEspecificoIndependiente
+    (p. ej. rentas_capital / arriendo_inmuebles), y sin empresa en datosSolicitudConsumo.
+  - datosSolicitudConsumo.empresa: NIT de la empresa del afiliado. El de la plantilla (900100004) es
+    del mock: poner el que devuelve SAP para la cedula.
+  Solo sirve cuando Bizagi ya paso sus validaciones (subproceso "Validacion Adquisicion Producto
+  Consumo"). Antes responde 500 LRM0001 "No se encontro la actividad para procesar la informacion"
+  (9/11, caso 326207: Bizagi quedo en "Val. Listas, Cartera, ASCARD, Lib, Tasas" con ASCARD caido;
+  10/11, caso 326501 con ASCARD desactivado: paso ese paso y quedo en "Tasas por Empleador" >
+  "Consultar Tasas Empleador").
+  Expected: 202 Accepted
+}

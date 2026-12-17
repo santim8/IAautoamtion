@@ -1,0 +1,22 @@
+meta {
+  name: 09 Entidades de desembolso (disbursement)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{urlExterna}}/loans/eligibility/external/v1/debt-consolidation-entities/disbursement
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Bancos para la cuenta de desembolso (y débito automático si no es libranza) en
+  personalizacion-oferta. Misma forma que obligations: [{id, nombreEmpresa, identificacionEmpresa}].
+  DEV 23/11: 200 (una cooperativa). QA 23/11: 500 PET0001 "404 NOT_FOUND", igual que obligations.
+  Expected: 200.
+}

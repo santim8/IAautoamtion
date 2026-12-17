@@ -1,0 +1,47 @@
+meta {
+  name: 01 Retoma (request check)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/check
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "tipo": "{{tipoDoc}}",
+    "numero": "1018481397"
+  }
+}
+
+script:post-response {
+  // Deja el idCaso en el environment para los pasos siguientes
+  const id = res.body && res.body.consultarCaso && res.body.consultarCaso.idCaso;
+  if (id) {
+    bru.setEnvVar("idCasoCupo", String(id));
+    console.log("idCasoCupo = " + id);
+  }
+}
+
+docs {
+  Caso en curso de la cédula, si hay. Solo lee. Body sin idProducto y sin envoltorio documento.
+  - 200 = caso en curso en consultarCaso (idCaso, estado, pasoPendiente, noveltyType,
+    datosAdicionales). Guarda el idCaso en {{idCasoCupo}}.
+  - pasoPendiente -> pantalla: REQUEST_DATA informacion-personal; DECISION_ENGINE_START,
+    LOADING_OFFER y OFFER_CONFIG_RESULT personalizacion-oferta; LOADING y BIOMETRY_START
+    biometria; WAITING_FOR_ACTIVATION fin.
+  - estado CASE_IN_PROGRESS_PROMOTER = caso de Backoffice (el validate responde 409).
+  - 404 = sin caso. En QA llega como página HTML de CloudFront ("Error 404 - Pagina No
+    Encontrada"): CloudFront tapa el codigoError del back (LRMGR00014).
+  - Sin numero responde 400 JSON LRMGR0001 "numero no debe estar vacio": sirve para saber si la
+    ruta está viva.
+  Ojo: un caso de Backoffice caducado sin fecha de finalización (ej. 1015418260, caso 319542) da
+  409 en el validate, pero la retoma no lo ve (404).
+}

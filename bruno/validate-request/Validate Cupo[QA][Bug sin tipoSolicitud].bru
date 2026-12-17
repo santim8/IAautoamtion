@@ -1,0 +1,85 @@
+meta {
+  name: Validate Cupo[QA][Bug sin tipoSolicitud]
+  type: http
+  seq: 45
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/2/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CUPO",
+    "documento": {
+      "tipo": "CO1C",
+      "numero": "52335676"
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:pre-request {
+  const { data: apigee } = await axios.post(
+    'https://colsubsidio-test.apigee.net/oauth/client_credential/accesstoken?grant_type=client_credentials',
+    'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
+    { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+  );
+  
+  const { data: ciam } = await axios.post(
+    'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
+    {
+      "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+      "cliente": {
+        "nombres": "Diego",
+        "apellidos": "Buitrago",
+        "telefono": "+573043760558",
+        "correo": "correo@ejemplo.com",
+        "documento": { "tipo": "2", "numero": "878787878" }
+      },
+      "empresa": { "documento": { "tipo": "", "numero": "" } },
+      "sesion": { "tiempoSegundos": 7200 },
+      "tipoMarketing": "B2C",
+      "credenciales": { "gigyaApiKey": "4_8iVHMwS2exdEd0YQvlfe-g" }
+    },
+    {
+      headers: {
+        'authorization': `Bearer ${apigee.access_token}`,
+        'content-type': 'application/json',
+        'x-api-key': '816a9aa1-bbe9-4878-bce9-839d4448a2b4'
+      }
+    }
+  );
+  
+  req.setHeader("authorization", ciam.access_token);
+}
+
+docs {
+  BUG (QA, 10/11): con ASCARD desactivado, Cupo no pasa de politicas.
+  
+  Pasos en el front (dev.colsubsidio.com/creditos/solicitud/cupo-de-credito, CC 52335676):
+  1. Login y validaciones: SAP y SIIF OK; el front ya no llama card-validations (ASCARD).
+  2. Politicas: marcar todo y pulsar Continuar.
+  3. El front manda este body, el mismo de este request, sin tipoSolicitud (ese dato sale de ASCARD).
+  
+  Resultado actual: 400 LRMGR0001 "tipoSolicitud no debe ser nulo". No se crea caso, y el front se
+  queda en politicas sin mostrar ningun mensaje.
+  Resultado esperado: 202 con crearCaso.idCaso (que el front llegue a informacion-personal), o que
+  el front muestre un error.
+  
+  Evidencia del front: evidences\e2e_cupo_52335676_2026-11-10_085814 (reporte.html y captura.har).
+  El assert espera 202, asi que mientras exista el bug el request sale en rojo.
+  OJO: cuando lo corrijan, este request devolveria 202 y crearia un caso real con 52335676; despues
+  de probarlo, cancelarlo con `python bizagi_api.py cancelar N --confirmar`.
+  Con tipoSolicitud puesto a mano: Validate Cupo[QA].
+}

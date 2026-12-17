@@ -1,0 +1,30 @@
+meta {
+  name: 06 Motor (decision-engine start)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/decision-engine/start
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoConsumo}}"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  Arranca el motor de decisión del caso de Consumo. CAMBIA EL CASO.
+  Expected: 202.
+}

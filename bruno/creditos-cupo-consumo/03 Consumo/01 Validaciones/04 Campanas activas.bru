@@ -1,0 +1,16 @@
+meta {
+  name: 04 Campanas activas
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{urlExterna}}/loans/eligibility/external/v1/campaigns/1/{{cedulaConsumo}}
+  body: none
+  auth: none
+}
+
+docs {
+  Campañas vigentes (las de Cupo y Consumo juntas; 1 = CC, 2 = CE). 404 = sin campañas.
+  En Consumo el front pinta el modal de campaña activa con campanas[0].
+}

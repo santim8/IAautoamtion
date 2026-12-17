@@ -175,6 +175,23 @@ def token_apigee():
         return _token_apigee["valor"]
 
 
+def tasas_producto(id_producto="1"):
+    """Servicio de tasas por tipo de producto de Apigee, el que consulta Bizagi en
+    "Tasas por Empleador" (Consultar Tasas Empleador). "numero" va literal en la ruta.
+    Devuelve (ok, status, texto). Si falla, Bizagi termina Tasas en "Fin por
+    reintentos" y, desde el 27/11 17:33, cierra el caso de Consumo en "Fin - Fallas
+    en los servicios" (caso 335050)."""
+    try:
+        status, cuerpo = _curl(
+            "GET", BASE_APIGEE + "/api/v2/credito/obligaciones/tasas/numero/productos/%s" % id_producto,
+            headers={"Authorization": "Bearer %s" % token_apigee(), "accept": "application/json"},
+            timeout=60)
+    except Exception as e:  # noqa: BLE001
+        return False, None, "sin respuesta: %s" % e
+    texto = cuerpo if isinstance(cuerpo, str) else json.dumps(cuerpo, ensure_ascii=False)
+    return status == 200, status, texto[:300]
+
+
 _lock_ciam = threading.Lock()
 _token_ciam = {"valor": None, "vence": 0.0}
 
@@ -211,6 +228,30 @@ def token_ciam():
         expira_en = int(cuerpo.get("expires_in", 3600) or 3600)
         _token_ciam["vence"] = time.time() + max(expira_en - 60, 30)
         return _token_ciam["valor"]
+
+
+def token_ciam_usuario(tipo, numero, nombres="PRUEBA", apellidos="QA",
+                       correo=None, telefono="", segundos=3600):
+    """Token CIAM a nombre del afiliado, sin su clave: token/ciam firma la
+    identidad que se le mande (no consulta Gigya). Es el mismo JWT que el
+    front guarda en la cookie userToken tras el login (customer.documentType
+    2/3 y documentNumber). Sin cache: cada llamada es una sesion nueva."""
+    body = dict(CIAM_BODY_BASE,
+                uid="qa-sin-gigya-%s" % numero,
+                cliente={"nombres": nombres, "apellidos": apellidos, "telefono": telefono,
+                         "correo": correo or "qa+%s%s@ejemplo.com" % (tipo.lower(), numero),
+                         "documento": {"tipo": DOC_TYPE_LOGIN[tipo.upper()], "numero": numero}},
+                sesion={"tiempoSegundos": segundos},
+                credenciales={"gigyaApiKey": _secreto("ciam_gigya_api_key")})
+    status, cuerpo = _curl(
+        "POST", BASE_APIGEE + "/api/v3/afiliacion/validador/token/ciam",
+        headers={"Authorization": "Bearer %s" % token_apigee(),
+                 "x-api-key": _secreto("ciam_token_api_key")},
+        body=body)
+    if status != 200 or not isinstance(cuerpo, dict) or "access_token" not in cuerpo:
+        raise RuntimeError("No se pudo obtener el token CIAM de %s %s: HTTP %s %r"
+                           % (tipo, numero, status, cuerpo))
+    return cuerpo["access_token"]
 
 
 _lock_sso = threading.Lock()

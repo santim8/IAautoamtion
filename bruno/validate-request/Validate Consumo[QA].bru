@@ -1,0 +1,88 @@
+meta {
+  name: Validate Consumo[QA]
+  type: http
+  seq: 39
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/1/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CONSUMO",
+    "documento": {
+      "tipo": "CO1C",
+      "numero": "43007225"
+    },
+    "idProducto": "1",
+    "politicasConsumo": {
+      "preguntaDeclaracionAsegurabilidad": false,
+      "aceptacionDeclaracionAsegurabilidad": true,
+      "aceptacionPoliticas": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:pre-request {
+  const { data: apigee } = await axios.post(
+    'https://colsubsidio-test.apigee.net/oauth/client_credential/accesstoken?grant_type=client_credentials',
+    'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
+    { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+  );
+  
+  const { data: ciam } = await axios.post(
+    'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
+    {
+      "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+      "cliente": {
+        "nombres": "Diego",
+        "apellidos": "Buitrago",
+        "telefono": "+573043760558",
+        "correo": "correo@ejemplo.com",
+        "documento": { "tipo": "2", "numero": "878787878" }
+      },
+      "empresa": { "documento": { "tipo": "", "numero": "" } },
+      "sesion": { "tiempoSegundos": 7200 },
+      "tipoMarketing": "B2C",
+      "credenciales": { "gigyaApiKey": "4_8iVHMwS2exdEd0YQvlfe-g" }
+    },
+    {
+      headers: {
+        'authorization': `Bearer ${apigee.access_token}`,
+        'content-type': 'application/json',
+        'x-api-key': '816a9aa1-bbe9-4878-bce9-839d4448a2b4'
+      }
+    }
+  );
+  
+  req.setHeader("authorization", ciam.access_token);
+}
+
+docs {
+  Validate de Consumo en QA (front dev.colsubsidio.com, back platform-test-external): crea el caso al
+  pulsar Continuar en politicas. Mismo body que manda el front de QA (corrida del 5/11, CC 86041270).
+  
+  idProducto por subproducto: 1 = Libre Inversion, 2 = Compra de Cartera, 72 = Mujeres.
+  
+  Antes de correr: poner en documento.numero una cedula SIN caso que nadie este usando.
+  Con 202 se crea un caso real en el Bizagi de QA (cancelarlo con `python bizagi_api.py cancelar N --confirmar`),
+  y mientras siga en curso la cedula recibe 409 CASE_IN_PROGRESS en Cupo y Consumo.
+  Con el numero vacio no crea nada.
+  
+  5/11: respondia 500 LRM0002 "Error consumiendo recurso externo" con toda cedula libre, sin crear caso.
+  9/11: ya crea caso (202, crearCaso.idCaso 326207 con CC 79978859).
+  Va directo a QA; no usa baseUrl para no depender del environment elegido.
+  Expected: 202 Accepted
+}

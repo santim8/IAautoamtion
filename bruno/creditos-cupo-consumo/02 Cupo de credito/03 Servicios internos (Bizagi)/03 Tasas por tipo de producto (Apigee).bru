@@ -1,0 +1,32 @@
+meta {
+  name: 03 Tasas por tipo de producto (Apigee)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{apigeeUrl}}/api/v2/credito/obligaciones/tasas/numero/productos/2
+  body: none
+  auth: none
+}
+
+headers {
+  accept: application/json
+  authorization: Bearer {{apigeeToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Tasas por tipo de producto en Apigee. Es el mismo servicio que usa "Tasas por Empleador" de Consumo, con el
+  último segmento como producto. Aquí va 2 (flujo de Cupo). Sin confirmar que Cupo lo consulte, ni con qué id
+  de producto (2 o 54): si no responde, probar con 54. El token de Apigee lo pone collection.bru en {{apigeeToken}}.
+
+  La ruta lleva "numero" tal cual. Cambiarlo por un NIT da 404 RFFCatchAll.
+
+  QA, 27/11 17:50: el servicio de atrás responde 500 "Received non success response code", con producto 1 y
+  con producto 2.
+  Expected: 200.
+}

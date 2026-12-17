@@ -1,0 +1,44 @@
+meta {
+  name: 06b Ajustar oferta (offer-adjustment)
+  type: http
+  seq: 7
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/offer-adjustment
+  body: json
+  auth: inherit
+}
+
+headers {
+  accept: /
+  accept-language: en-US,en;q=0.9
+  authorization: eyJhbGciOiJSUzI1NiJ9.eyJpYXQiOjE3OTU4MTQ2OTksImV4cCI6MTc5NTgyMTg5OSwic3ViIjoiODA4MDgyODhfMiIsImN1c3RvbWVyIjp7ImRvY3VtZW50VHlwZSI6IjIiLCJkb2N1bWVudE51bWJlciI6IjgwODA4Mjg4IiwidG9rZW5JZCI6ImF4RX4wMjA0NTM0NDQxNTQwYzM5MzIzMTMwMzkzMTM5MzUzOTMyMzIzNTAxOWY5ZX5FRXJZT2NxLWpic3VidW0yY3p6WVhTc1ExQlpMR0VNbHk5S0JBa1JITWZsSnZRfiIsInRlbGVwaG9uZU51bWJlciI6Iis1NzMyMDYzMDgyNTgiLCJtYWlsIjoic2FudGlhZ28uY29ycmVhMDMrY2M4MDgwODI4OEBnbG9iYW50LmNvbSIsImZpcnN0TmFtZSI6IlNhbnRpYWdvIiwibGFzdE5hbWUiOiJDb3JyZWEiLCJ0aW1lU2Vzc2lvbiI6IjcyMDAiLCJ1c2VybmFtZSI6IjgwODA4Mjg4XzIifX0.DCDKDf7nuBQIe75vMhC8xK5q3Q13XXgbWTsjlgpCWrB5XPLlwFG-csViEgMsoJk9nApNKAg9Hu1MildvSIZ7Xo8PJcFeUPQx2Gub_GSpslP5d6TDCB7fqpUZ9Pb1wwIGvkgWqR1tQhq70nUIKUqxkkhC_i1qBxcInPh9ZaP1h35IYIrIMCZjzSGQBnc9Yp-p3LSrSrO2TYtWshClIv0n5iAUOQjcXoBgJKjdzzzLlSl18L1TtP8vo8gZfoy2qbzk_-Acpz7rmKQ_NuP3UFJAq7BLe1sU1GvDEbvm-de-YdLQBpfIzVeUAIC3zKLJry_HbH-WVQXDiioVo-OR6JDN8A
+  cache-control: no-cache
+  content-type: application/json
+  origin: https://dev.colsubsidio.com
+  pragma: no-cache
+  priority: u=1, i
+  referer: https://dev.colsubsidio.com/
+  sec-ch-ua: "Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"
+  sec-ch-ua-mobile: ?1
+  sec-ch-ua-platform: "Android"
+  sec-fetch-dest: empty
+  sec-fetch-mode: cors
+  sec-fetch-site: same-site
+  user-agent: Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36
+}
+
+body:json {
+  {
+    "idCaso": "335017",
+    "valor": 2900000,
+    "plazo": 20
+  }
+}
+
+settings {
+  encodeUrl: false
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

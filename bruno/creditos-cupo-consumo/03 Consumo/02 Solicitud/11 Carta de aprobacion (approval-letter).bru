@@ -1,0 +1,48 @@
+meta {
+  name: 11 Carta de aprobacion (approval-letter)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/request/approval-letter
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  origin: https://dev.colsubsidio.com
+}
+
+body:json {
+  {
+    "codigo": "{{codigoCarta}}"
+  }
+}
+
+vars:pre-request {
+  codigoCarta: ew0KICAiZW50aXR5IjogImZlNzg2NDc4LWY5NjAtNGZkNS1iMjFiLWVlM2ViMGNkMjg5YyIsDQogICJrZXkiOiAzMTExMjcsDQogICJ4cGF0aCI6ICJrbUluZm9ybWFjaW9uVHJhbWl0ZS5rbUdlc3Rpb25DcmVkaXRvcy5rbU9mZXJ0YS51Q2FydGFBcHJvYmFjaW9uIiwNCiAgImZpZWxkIjogMjcwNDA3DQp9
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: contains application/pdf
+}
+
+docs {
+  Descarga la carta de aprobación de Consumo (PDF). Es lo que hace la ruta del front
+  `/api/approval-letter?slug=...` al pulsar "Carta de aprobación" en la TYP.
+
+  - `codigo` = lo que va después de `code=` en `datosAdicionales.urlCartaAprobacion` del
+    /request/check (o en la cookie httpOnly `approvalLetterUrl.1.1`). Es base64 de
+    `{entity, key, xpath, field}`; el xpath tiene que terminar en `uCartaAprobacion`.
+  - Por defecto trae la carta del caso 345571 (CC 22737625, key 311127). Para otro caso cambiar
+    `codigoCarta` en vars de este request.
+  - Authorization: token CIAM que pone el script de la collection (sin "Bearer").
+
+  Esperado: 200 `application/pdf` (~104 KB, 3 páginas).
+  400 LRMGR0001 = código inválido o xpath que no es carta.
+  500 LRM0002 = Bizagi le respondió error al back (también con una key inexistente: Bizagi da 400).
+  Historia (7/12/2026, QA): 500 LRM0002 hasta las 12:20, después 200 (arreglado por configuración).
+}

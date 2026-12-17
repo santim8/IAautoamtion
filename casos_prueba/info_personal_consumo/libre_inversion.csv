@@ -1,0 +1,310 @@
+﻿ID,Work Item Type,Title,Test Step,Step Action,Step Expected,Area Path,Assigned To,State
+,Test Case,TC001 - Autopoblado y confirmación de datos de contacto para usuario recurrente,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario tiene una solicitud previa (de Cupo o de Consumo) radicada por el ecosistema digital
+-El usuario inicia una solicitud en el flujo autogestionado de Libre Inversión (/consumo/libre-inversion/informacion-personal)
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: Sin desarrollo: el formulario solo recuerda lo digitado en la misma sesión; no hay tarea que precargue datos de solicitudes previas [por confirmar con PO]",,,,
+,,,2,"Given el usuario ingresa a la pantalla ""¿Cómo podemos contactarte?"" (encabezado ""Paso 1 de 4: Información personal"")",,,,
+,,,3,When el sistema carga el formulario,,,,
+,,,4,"Then ""Número de celular"" y ""Correo electrónico"" vienen precargados con los datos de la solicitud previa",,,,
+,,,5,"And el usuario puede actualizarlos, confirma el celular y el correo, elige el canal y pulsa ""Continuar""",,,,
+,,,6,"And avanza a la pantalla ""¿Cómo deseas radicar tu solicitud?""",,,,
+,Test Case,TC002 - Captura de datos de contacto para usuario nuevo y conservación al volver,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario no tiene solicitudes previas
+-El usuario superó validaciones y políticas en el flujo autogestionado de Libre Inversión (/consumo/libre-inversion/informacion-personal)
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario está en ""¿Cómo podemos contactarte?"" con todos los campos vacíos y sin botón ""Volver"" (es el primer paso)",,,,
+,,,3,"When digita un celular válido de 10 dígitos que empieza por 3, lo repite en ""Confirma tu número de celular"", digita un correo válido, lo repite en ""Confirma tu correo electrónico"" y elige un ""Canal preferido para notificaciones""",,,,
+,,,4,"Then se habilita ""Continuar""",,,,
+,,,5,"And al pulsarlo avanza a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,6,"And al pulsar ""Volver"" en la pantalla siguiente regresa a contacto con los datos digitados",,,,
+,Test Case,TC003 - Bloqueo de avance por campos obligatorios vacíos en contacto,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en ""¿Cómo podemos contactarte?""
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario está en ""¿Cómo podemos contactarte?""",,,,
+,,,3,"When deja vacío uno o más campos (""Número de celular"", ""Confirma tu número de celular"", ""Correo electrónico"", ""Confirma tu correo electrónico"" o ""Canal preferido para notificaciones"") y sale del campo",,,,
+,,,4,"Then el campo muestra ""Este campo es obligatorio.""",,,,
+,,,5,"And ""Confirma tu número de celular"" y ""Confirma tu correo electrónico"" permanecen deshabilitados mientras el campo principal no sea válido",,,,
+,,,6,"And el botón ""Continuar"" permanece deshabilitado",,,,
+,Test Case,TC004 - Errores de formato y de coincidencia en celular y correo,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está diligenciando ""¿Cómo podemos contactarte?""
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario está en ""¿Cómo podemos contactarte?""",,,,
+,,,3,When digita un celular con menos de 10 dígitos o que no empieza por 3,,,,
+,,,4,"Then se muestra ""El número de celular debe tener 10 dígitos."" o ""El número de celular debe empezar con 3.""",,,,
+,,,5,"When digita un correo sin formato válido (ej.: ""correo.com"")",,,,
+,,,6,"Then se muestra ""Ingresa un email válido.""",,,,
+,,,7,When la confirmación no coincide con el dato principal,,,,
+,,,8,"Then se muestra ""El número de celular no coincide. Por favor, reingrésalo."" o ""El correo electrónico ingresado no coincide. Por favor, reingrésalo.""",,,,
+,,,9,When intenta pegar un valor en un campo de confirmación,,,,
+,,,10,"Then no se pega y se muestra ""Este campo solo permite ingresar datos manualmente.""",,,,
+,,,11,"And en todos los casos ""Continuar"" permanece deshabilitado",,,,
+,Test Case,TC005 - Canal preferido para notificaciones sin la opción WhatsApp,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en ""¿Cómo podemos contactarte?""
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: Contenido igual a Figma en dev (10/11)",,,,
+,,,2,"Given el usuario está en ""¿Cómo podemos contactarte?""",,,,
+,,,3,"When abre la lista ""Canal preferido para notificaciones""",,,,
+,,,4,"Then solo ve ""Selecciona una opción"", ""Mensaje de texto"" y ""Correo electrónico""",,,,
+,,,5,"And la opción ""WhatsApp"" no aparece",,,,
+,,,6,"And debajo se lee ""En este canal recibirás mensajes sobre el estado de tu solicitud""",,,,
+,Test Case,"TC006 - Catálogo y obligatoriedad de ""Destino del crédito""",,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en ""¿Cómo deseas radicar tu solicitud?"" (cualquier tipo de vinculación)
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario está en ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"When abre la lista ""Destino del crédito""",,,,
+,,,4,"Then ve únicamente: ""Vivienda y Hogar"", ""Movilidad y Vehículos"", ""Educación y Desarrollo"", ""Salud y Bienestar"", ""Consumo, Viajes y Ocio"" y ""Emprendimiento e Inversión""",,,,
+,,,5,When no elige ninguna opción,,,,
+,,,6,"Then ""Continuar"" permanece deshabilitado y el campo indica ""Este campo es obligatorio.""",,,,
+,Test Case,TC007 - Dependiente con 2 o más empresas y al menos una con convenio: solo se listan las de convenio y modalidad Libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Dependiente con 2 o más empresas vigentes y SIIC10 confirma convenio de libranza en al menos una
+-/request/check (datosAdicionales) devuelve modalidad LIBRANZA y en ""empresas"" solo las que tienen convenio
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: Figma dice ""Crédito de Libre Inversión""; el front muestra ""Crédito Libre Inversión"" (dev 10/11)",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable)",,,,
+,,,4,"And ""Empresa para demostrar tus ingresos salariales"" es una lista con únicamente las empresas que trae /request/check (las que no tienen convenio no aparecen)",,,,
+,,,5,"And ""Modalidad del crédito"" = ""Libranza"" (no editable)",,,,
+,,,6,"And se muestra la alerta ""Modalidad libranza: Tus cuotas se descontarán directamente de tu salario y podrás acceder a tasas preferenciales.""",,,,
+,,,7,And no hay redirección al CFA,,,,
+,,,8,"When elige su empresa, elige un ""Destino del crédito"" y pulsa ""Continuar""",,,,
+,,,9,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC008 - Dependiente con 1 empresa con convenio: empresa precargada y modalidad Libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Dependiente con 1 sola empresa vigente con convenio de libranza activo en SIIC10
+-/request/check (datosAdicionales) devuelve modalidad LIBRANZA y una empresa
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable)",,,,
+,,,4,"And ""Empresa para demostrar tus ingresos salariales"" muestra el nombre de su empresa en solo lectura",,,,
+,,,5,"And ""Modalidad del crédito"" = ""Libranza"" (no editable) con la alerta ""Modalidad libranza""",,,,
+,,,6,And no hay redirección al CFA,,,,
+,,,7,"When elige un destino y pulsa ""Continuar""",,,,
+,,,8,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC009 - Dependiente con 2 o más empresas sin convenio: lista completa y modalidad No libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Dependiente con 2 o más empresas vigentes, ninguna con convenio en SIIC10
+-/request/check (datosAdicionales) devuelve modalidad NO LIBRANZA y todas las empresas vigentes
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: El E5 de la HU pide nombre y NIT de cada empresa; el front y el Figma muestran solo el nombre [por confirmar con PO]",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable)",,,,
+,,,4,"And ""Empresa para demostrar tus ingresos salariales"" lista todas sus empresas vigentes",,,,
+,,,5,"And ""Modalidad del crédito"" = ""No libranza"" (no editable)",,,,
+,,,6,"And se muestra la alerta ""Modalidad no libranza: Realizarás el pago de tus cuotas a través de los canales habilitados por Colsubsidio.""",,,,
+,,,7,"When elige una empresa, elige un ""Destino del crédito"" y pulsa ""Continuar""",,,,
+,,,8,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC010 - Dependiente con 1 empresa sin convenio: empresa precargada y modalidad No libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Dependiente con 1 sola empresa vigente sin convenio
+-/request/check (datosAdicionales) devuelve modalidad NO LIBRANZA y una empresa
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable), la empresa en solo lectura y ""Modalidad del crédito"" = ""No libranza"" con su alerta",,,,
+,,,4,"When elige un destino y pulsa ""Continuar""",,,,
+,,,5,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC011 - Independiente: sin campo de empresa y modalidad No libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Independiente
+-/request/check (datosAdicionales) devuelve tipoAfiliacion I y modalidad NO LIBRANZA
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: El E1 de la HU pide mostrar la condición como empresa; el Figma (6.10/6.8) y el front ocultan el campo: se sigue el Figma",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable)",,,,
+,,,4,"And no se muestra ""Empresa para demostrar tus ingresos salariales"" ni NIT",,,,
+,,,5,"And ""Modalidad del crédito"" = ""No libranza"" (no editable) con la alerta ""Modalidad no libranza""",,,,
+,,,6,"When elige un destino y pulsa ""Continuar""",,,,
+,,,7,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC012 - Pensionado: sin campo de empresa y modalidad No libranza,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Pensionado
+-/request/check (datosAdicionales) devuelve tipoAfiliacion P y modalidad NO LIBRANZA
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: El E1 de la HU pide mostrar la condición como empresa; el Figma (6.10/6.8) y el front ocultan el campo: se sigue el Figma",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,"Then ve ""Tipo de solicitud"" = ""Crédito de Libre Inversión"" (no editable)",,,,
+,,,4,"And no se muestra ""Empresa para demostrar tus ingresos salariales"" ni NIT",,,,
+,,,5,"And ""Modalidad del crédito"" = ""No libranza"" (no editable) con la alerta ""Modalidad no libranza""",,,,
+,,,6,"When elige un destino y pulsa ""Continuar""",,,,
+,,,7,"Then avanza a la pantalla ""¿Cuánto necesitas y en cuántas cuotas?""",,,,
+,Test Case,TC013 - Dependiente sin empresas en /request/check,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-SAP identifica a el usuario como Dependiente
+-/request/check (datosAdicionales) devuelve ""empresas"" vacío
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: IP-09: el front oculta el campo y deja avanzar; el back responde 400 al final (empresa obligatoria para D) [por confirmar con PO el mensaje]",,,,
+,,,2,"Given el usuario ingresa a ""¿Cómo deseas radicar tu solicitud?""",,,,
+,,,3,When no hay empresas para mostrar,,,,
+,,,4,Then el sistema no permite continuar y muestra un mensaje funcional (no avanza hasta el envío final para fallar),,,,
+,Test Case,TC014 - Ayudas de rango del valor y el plazo,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en ""¿Cuánto necesitas y en cuántas cuotas?""
+-/request/check trae parametrosCalculo
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: QA 25/11: ayudas y rango salen de parametrosCalculo ($1M–$150M, 6–60 meses) (CON-05)",,,,
+,,,2,"Given el usuario ve ""Valor solicitado"" y ""Plazo para pagar (meses)""",,,,
+,,,3,"Then la ayuda del valor dice ""Mínimo [1 SMMLV] - Máximo [150 SMMLV]"" expresado en pesos con apóstrofe para millones y punto para miles",,,,
+,,,4,"And la ayuda del plazo dice ""Mínimo [6 meses] - Máximo [60 o 72 meses]"" según la modalidad",,,,
+,Test Case,"TC015 - Habilitación del botón ""Calcular crédito""",,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en la simulación
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,Given el usuario ve el formulario sin calcular,,,,
+,,,3,When el valor o el plazo están vacíos o fuera de rango,,,,
+,,,4,"Then ""Calcular crédito"" está deshabilitado",,,,
+,,,5,When ingresa datos válidos y calcula,,,,
+,,,6,Then el botón vuelve a quedar deshabilitado mientras no cambie el valor o el plazo,,,,
+,,,7,And se habilita solo al modificar alguno de los dos,,,,
+,Test Case,"TC016 - Estado de carga ""Calculando…""",,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario ingresó datos válidos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When pulsa ""Calcular crédito""",,,,
+,,,3,"Then el botón cambia a ""Calculando…"" con ícono de carga y no admite nuevos clics",,,,
+,,,4,And el lector de pantalla anuncia el estado de carga,,,,
+,Test Case,"TC017 - Resultado del cálculo: valor con FGA, cuota y tasa",,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario ingresó datos válidos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: QA 25/11: CON-01 corregido (ya no muestra $NaN)",,,,
+,,,2,When calcula y termina la carga,,,,
+,,,3,"Then se muestra ""Valor solicitado + FGA:"" = valor × 1,0238 (FGA 2 % + IVA, cargo 118, una sola vez)",,,,
+,,,4,"And ""Cuota mensual aproximada:"" (sin ""+ FGA"") y ""Tasa N.M.V. desde:"" (en %)",,,,
+,,,5,And la tasa es la menor entre la de portafolio (modalidad y categoría) y la de la empresa,,,,
+,,,6,"And se muestra la alerta ""El valor solicitado y el plazo para pagar, pueden cambiar en el proceso de aprobación."" y la casilla de aceptación",,,,
+,Test Case,TC018 - Seguro de desempleo incluido para dependientes,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario es Dependiente
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,When calcula el crédito,,,,
+,,,3,"Then la cuota mostrada coincide con: cuota financiera + Seguro de vida (cargo 107) + Seguro de desempleo (cargo 58, 3 % de la cuota financiera)",,,,
+,,,4,And se verifica recalculando con la tasa y el plazo mostrados (simulador v12),,,,
+,Test Case,TC019 - Seguro de desempleo excluido para independientes y pensionados,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario es Independiente o Pensionado
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,When calcula el crédito,,,,
+,,,3,Then la cuota no incluye el Seguro de desempleo (cargo 58): solo cuota financiera + Seguro de vida (cargo 107),,,,
+,Test Case,TC020 - Valor fuera del rango permitido,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en la simulación
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: QA 25/11: ayudas y rango salen de parametrosCalculo ($1M–$150M, 6–60 meses) (CON-05)",,,,
+,,,2,"When ingresa un valor menor a 1 SMMLV o mayor a 150 SMMLV (o mayor a 15 veces su ingreso, que ya viene en el máximo de parametrosCalculo) [por confirmar con PO qué ingreso usa]",,,,
+,,,3,"Then el campo se marca en rojo con ""Ingresa un valor dentro del rango establecido""",,,,
+,,,4,"And ""Calcular crédito"" y ""Continuar"" quedan deshabilitados",,,,
+,Test Case,TC021 - Plazo fuera del rango permitido,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en la simulación
+-Se conoce la modalidad del caso
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When ingresa un plazo menor a 6 meses, o mayor a 72 meses con Libranza o a 60 meses sin libranza",,,,
+,,,3,"Then el campo se marca en rojo con ""Ingresa un valor dentro del rango establecido""",,,,
+,,,4,And no puede calcular ni continuar,,,,
+,Test Case,TC022 - Casilla de aceptación obligatoria y recálculo al cambiar datos,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-La cuota ya fue calculada
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When la casilla ""He leído y entiendo el cobro de FGA Fondo de Garantías y los seguros asociados al crédito."" está desmarcada",,,,
+,,,3,"Then ""Continuar"" está deshabilitado",,,,
+,,,4,When cambia el valor o el plazo después de calcular,,,,
+,,,5,"Then se oculta el resultado, se desmarca la casilla y debe volver a calcular",,,,
+,Test Case,TC023 - Alerta de reintento cuando el cálculo falla o tarda,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El servicio quota-simulation falla o tarda más de 30 segundos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: QA 25/11: la alerta 7.7 ya se muestra (CON-01 corregido); Drupal tenía la descripción cortada (""…te recomendamos regresa"")",,,,
+,,,2,"When pulsa ""Calcular crédito""",,,,
+,,,3,"Then se muestra la alerta amarilla ""Volvamos a calcular tu crédito"" / ""Tardamos más de lo esperado en calcular las condiciones de tu crédito. Intenta de nuevo la consulta; si no funciona, te recomendamos regresar luego para continuar con tu solicitud.""",,,,
+,,,4,And no se muestran valores ($NaN ni vacíos),,,,
+,,,5,"And ""Calcular crédito"" queda habilitado para reintentar",,,,
+,Test Case,TC024 - Modales informativos de la simulación,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-La cuota ya fue calculada
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: Drupal CERT tenía ""Seguros asociados al crédito"" con desempleo ""hasta por 6 meses"" y para todos; Figma pide ""Seguros de tu crédito"", 9 meses y desempleo solo si es dependiente",,,,
+,,,2,"When pulsa cada enlace: ""Valor solicitado + FGA"", ""Cuota mensual aproximada"", ""Tasa N.M.V. desde"", ""FGA Fondo de Garantías"" y ""seguros asociados al crédito""",,,,
+,,,3,"Then se abre el modal correspondiente con botón ""Entendido"":
+- ""¿Qué es el FGA?"": ""El FGA Fondo de Garantías respalda tu crédito como fiador y facilita su aprobación. Su valor se suma al monto que solicitaste.""
+- ""Seguros de tu crédito"": ""Tu crédito incluye un seguro de vida que paga el saldo de tu deuda en caso de fallecimiento o incapacidad total y permanente. Si eres dependiente, también incluye un seguro de desempleo que cubre tus cuotas hasta por 9 meses. El valor de los seguros puede variar con el tiempo."" y el enlace ""Conoce más sobre los seguros""
+- ""¿Qué es el Valor solicitado con FGA?"": ""Al valor solicitado se le suma el servicio de fianza para respaldar tu crédito.""
+- ""¿Qué incluye tu cuota?"": ""El valor de la cuota mensual aproximada incluye los seguros asociados al crédito.""
+- ""¿Qué es la tasa N.M.V.?"": ""La tasa N.M.V. (nominal mes vencido) es el interés aplicado al saldo restante al final de cada mes.""",,,,
+,,,4,And pulsar los enlaces de la casilla abre el modal sin marcarla,,,,
+,,,5,And el foco queda dentro del modal y al cerrarlo (Entendido o X) vuelve al enlace que lo abrió,,,,
+,Test Case,TC025 - Avance a ingresos con cálculo vigente y casilla marcada,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-La simulación se calculó y la casilla está marcada
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When pulsa ""Continuar""",,,,
+,,,3,"Then avanza a ""¿Cuáles son tus ingresos mensuales?""",,,,
+,,,4,"And al pulsar ""Volver"" en ingresos regresa con el valor, el plazo, el resultado y la casilla conservados",,,,
+,Test Case,TC026 - Formulario de ingresos según el tipo de vinculación,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario llegó a ""¿Cuáles son tus ingresos mensuales?"" desde la simulación
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,When el usuario es Dependiente,,,,
+,,,3,"Then ve ""Salario básico mensual"", ""Ingresos adicionales en tu trabajo"" (Opcional, ""Ej.: Comisiones, bonos, etc."") y ""¿Tienes ingresos adicionales por otras actividades?"" Sí/No",,,,
+,,,4,When es Independiente (o facultativo),,,,
+,,,5,"Then ve el formulario de independiente (Ingreso, Actividad principal y Origen específico del ingreso obligatorios)",,,,
+,,,6,When es Pensionado,,,,
+,,,7,"Then ve ""Ingreso mensual por pensión"" como único obligatorio",,,,
+,,,8,"And en los tres casos ""Continuar"" solo se habilita con los obligatorios diligenciados",,,,
+,Test Case,TC027 - Ingresos adicionales: Sí muestra la alerta y los campos,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario está en ingresos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When responde ""Sí"" a ""¿Tienes ingresos adicionales por otras actividades?""",,,,
+,,,3,"Then aparece la alerta ""Ten a la mano los documentos de soporte"" / ""Durante esta solicitud, algunos documentos de soporte serían necesarios para demostrar tus ingresos adicionales.""",,,,
+,,,4,"And los campos ""Ingresos mensuales adicionales"", ""Tipo de actividad"" y ""Origen específico del ingreso"", todos obligatorios",,,,
+,,,5,"When responde ""No""",,,,
+,,,6,Then puede continuar sin esos campos,,,,
+,Test Case,TC028 - Envío consolidado de la información personal,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario completó todos los pasos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When pulsa ""Continuar"" en ingresos",,,,
+,,,3,"Then el front envía un único request-data con idProducto 1, contacto, datos financieros y datosSolicitudConsumo: empresa (NIT, solo para Dependiente), valorSolicitado, plazoSolicitado, aceptacionPreCalculo = true y destinoCredito, sin obligaciones",,,,
+,,,4,"And responde 202 y pasa a personalización de la oferta (""Estamos revisando tu solicitud"")",,,,
+,,,5,"And en Bizagi el caso guarda la empresa, el valor, el plazo y el destino",,,,
+,Test Case,TC029 - Rechazo del back cuando el envío no cumple las reglas de Consumo,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-Se envía request-data por API (Bruno) con datos inválidos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"When se envía empresa para un Independiente/Pensionado, o sin empresa para un Dependiente",,,,
+,,,3,Then responde 400,,,,
+,,,4,When se envía sin destino o con obligaciones,,,,
+,,,5,Then responde 400,,,,
+,,,6,When aceptacionPreCalculo es false,,,,
+,,,7,Then responde 400,,,,
+,Test Case,TC030 - Oferta en firme salta el paso de ingresos,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario tiene una campaña de Libre Inversión en firme (gestionDocumental 2)
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible
+Estado QA: Por medir: el request-data de Consumo no manda codigoCampana; confirmar que el back no exige ingresos",,,,
+,,,2,When continúa desde la simulación,,,,
+,,,3,"Then no se muestra ""¿Cuáles son tus ingresos mensuales?"" y se envía el request-data",,,,
+,,,4,And el back responde 202,,,,
+,Test Case,"TC031 - Encabezado, Volver y Abandonar solicitud",,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario recorre contacto, radicación, simulación e ingresos
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,"Then cada pantalla muestra ""Solicitud de crédito"", ""Paso 1 de 4: Información personal"" y ""Abandonar solicitud""",,,,
+,,,3,"And todas menos contacto tienen ""Volver"", que regresa al paso anterior con los datos conservados",,,,
+,,,4,"When pulsa ""Abandonar solicitud""",,,,
+,,,5,Then se abre el modal de cancelación,,,,
+,Test Case,TC032 - Recarga (F5) y retoma en información personal,,,,Ecosistema Digital Crédito y Seguros,,Design
+,,,1,"Precondiciones:
+-El usuario tiene un caso de Libre Inversión en REQUEST_DATA
+-Ambiente QA (dev.colsubsidio.com) o dev (d2b80) accesible",,,,
+,,,2,When recarga la página en radicación o vuelve a iniciar sesión,,,,
+,,,3,Then /product/1/request/check con idProducto 1 retoma el caso en información personal,,,,
+,,,4,"And radicación muestra de nuevo empresas, modalidad y tipo de solicitud (no vacíos)",,,,
+,,,5,And no se mezcla con un caso de Cupo abierto de la misma cédula,,,,

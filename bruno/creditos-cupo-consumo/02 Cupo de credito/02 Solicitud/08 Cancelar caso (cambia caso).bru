@@ -1,0 +1,33 @@
+meta {
+  name: 08 Cancelar caso (cambia caso)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/cancel-request
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoCupo}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Cancela el caso {{idCasoCupo}}. Es lo que hace el front al abandonar.
+  Con el caso en Activación (o ya sin actividad) da 500 "No se encontro la actividad": en ese
+  caso abortarlo por Admin con `python bizagi_api.py cancelar N --confirmar`, que sí deja fecha
+  de finalización.
+  Expected: 200.
+}

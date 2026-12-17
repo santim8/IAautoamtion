@@ -1,0 +1,47 @@
+meta {
+  name: Notificacion de elegibilidad (Apigee)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{apigeeUrl}}/api/v2/credito/elegibilidad/notificaciones
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  authorization: Bearer {{apigeeToken}}
+}
+
+body:json {
+  {
+    "datosAdicionales": {
+      "primerApellido": "PEDRAZA",
+      "primerNombre": "SANTIAGO",
+      "segundoApellido": "PUENTES",
+      "tipoAfiliacion": "D"
+    },
+    "documento": {
+      "numero": "1000502751",
+      "tipo": "{{tipoDoc}}"
+    },
+    "estadoPaso": "OK",
+    "idCaso": "279238",
+    "idProducto": "2",
+    "noveltyType": "1",
+    "paso": "VALIDATION"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  La misma notificación, por Apigee de test (el camino que usa Bizagi). No depende del
+  environment elegido: siempre va a Apigee de test. El token de Apigee lo pone el script.
+  Ejemplo: paso VALIDATION con estadoPaso OK y noveltyType 1.
+  Expected: 200.
+}

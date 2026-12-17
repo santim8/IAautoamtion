@@ -1,0 +1,26 @@
+meta {
+  name: Paso 2 documentos a firmar
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{urlInterna}}/loans/identity/internal/v1/validator/documents-to-sign/{{idCasoCupo}}
+  body: none
+  auth: none
+}
+
+headers {
+  x-api-key: {{apiKeyInterna}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Paso 2 suelto: documentos que genera Bizagi para firmar (generatedDocument en base64).
+  El paso 3 (documents-signed) los reenvía firmados; para no copiar el base64 a mano, usar
+  "Biometria completa (pasos 1-3)".
+  Expected: 200 con la lista de documentos.
+}

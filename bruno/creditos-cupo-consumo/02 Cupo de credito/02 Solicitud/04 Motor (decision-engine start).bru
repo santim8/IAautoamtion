@@ -1,0 +1,32 @@
+meta {
+  name: 04 Motor (decision-engine start)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/2/request/decision-engine/start
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoCupo}}"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  Arranca el motor de decisión (UFlow). Responde iniciarBiometria: arrancar el motor y la
+  biometría es el mismo disparo. CAMBIA EL CASO.
+  Bizagi avisa por el socket cuando hay oferta (OFFER_RESULT) o rechazo del motor.
+  Expected: 202.
+}

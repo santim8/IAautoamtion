@@ -1,0 +1,39 @@
+meta {
+  name: 06 Ajustar cupo (modification-quota-amount)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{urlExterna}}/loans/loan-util/external/modification-quota-amount
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "cupoAprobado": 5300000,
+    "nuevoCupo": 2000000,
+    "numeroDocumento": "{{cedulaCupo}}",
+    "tipoDocumento": "{{tipoDoc}}",
+    "tipoProducto": "2",
+    "numeroSolicitud": "{{idCasoCupo}}",
+    "fechaModificacionCupo": "2026-11-23"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  "Ajustar cupo" en personalizacion-oferta: recalcula la cuota para un cupo menor (Lambda de
+  loan-util). Solo baja: pedir más que cupoAprobado no lo cubre. Responde nuevoCupo y cuotaFija.
+  No queda en Bizagi hasta que se manda offer-config (con montoModificado true).
+  cupoAprobado = montoAprobado de la oferta. Body del front (21/08, caso 298982).
+  Expected: 200.
+}

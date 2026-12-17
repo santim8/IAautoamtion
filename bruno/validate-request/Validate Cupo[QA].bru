@@ -1,0 +1,84 @@
+meta {
+  name: Validate Cupo[QA]
+  type: http
+  seq: 42
+}
+
+post {
+  url: https://platform-test-external.colsubsidio.com/loans/req-mgr/external/v1/product/2/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CUPO",
+    "documento": {
+      "tipo": "CO1C",
+      "numero": "79978859"
+    },
+    "tipoSolicitud": "1"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:pre-request {
+  const { data: apigee } = await axios.post(
+    'https://colsubsidio-test.apigee.net/oauth/client_credential/accesstoken?grant_type=client_credentials',
+    'grant_type=client_credentials&client_id=cmnGMnGPVKLJwWLfWxqFCSZOR5hIjhWb&client_secret=uKCYJXAVkLY5gsWt',
+    { headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+  );
+  
+  const { data: ciam } = await axios.post(
+    'https://colsubsidio-test.apigee.net/api/v3/afiliacion/validador/token/ciam',
+    {
+      "uid": "bb99d52a895d4fa9a60d8a7128120c50",
+      "cliente": {
+        "nombres": "Diego",
+        "apellidos": "Buitrago",
+        "telefono": "+573043760558",
+        "correo": "correo@ejemplo.com",
+        "documento": { "tipo": "2", "numero": "878787878" }
+      },
+      "empresa": { "documento": { "tipo": "", "numero": "" } },
+      "sesion": { "tiempoSegundos": 7200 },
+      "tipoMarketing": "B2C",
+      "credenciales": { "gigyaApiKey": "4_8iVHMwS2exdEd0YQvlfe-g" }
+    },
+    {
+      headers: {
+        'authorization': `Bearer ${apigee.access_token}`,
+        'content-type': 'application/json',
+        'x-api-key': '816a9aa1-bbe9-4878-bce9-839d4448a2b4'
+      }
+    }
+  );
+  
+  req.setHeader("authorization", ciam.access_token);
+}
+
+docs {
+  Validate de Cupo en QA (front dev.colsubsidio.com, back platform-test-external): el que manda el
+  front nuevo al pulsar Continuar en politicas (`/request/validate` con grupoProducto CUPO). El viejo
+  es Validate Request (`/request/validate-request`, sin grupoProducto).
+  
+  tipoSolicitud lo saca el front de ASCARD (card-validations): 1 = originacion, 2 = aumento,
+  3 = reactivacion. 10/11: con ASCARD desactivado el front lo manda sin tipoSolicitud y el back
+  responde 400 LRMGR0001 "tipoSolicitud no debe ser nulo" (CC 52335676); con este request se prueba
+  poniendolo a mano.
+  
+  Antes de correr: poner en documento.numero una cedula SIN caso que nadie este usando (aptas en
+  Cupo el 10/11: 52335676, 1095915781, 1140814422, 51760693).
+  Con 202 se crea un caso real en el Bizagi de QA: cancelarlo con
+  `python bizagi_api.py cancelar N --confirmar` o con product/2/request/cancel-request. Mientras siga
+  en curso, la cedula recibe 409 CASE_IN_PROGRESS. Con el numero vacio no crea nada.
+  Expected: 202 Accepted
+}

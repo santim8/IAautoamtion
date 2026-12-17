@@ -1,0 +1,55 @@
+meta {
+  name: 02 Validate (crea caso)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "canalOrigen": "WEB",
+    "grupoProducto": "CONSUMO",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "idProducto": "{{idProductoConsumo}}",
+    "politicasConsumo": {
+      "preguntaDeclaracionAsegurabilidad": false,
+      "aceptacionDeclaracionAsegurabilidad": true,
+      "aceptacionPoliticas": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+script:post-response {
+  // Deja el idCaso en el environment para los pasos siguientes
+  const id = res.body && res.body.crearCaso && res.body.crearCaso.idCaso;
+  if (id) {
+    bru.setEnvVar("idCasoConsumo", String(id));
+    console.log("idCasoConsumo = " + id);
+  }
+}
+
+docs {
+  Crea el caso al pulsar Continuar en políticas. Guarda crearCaso.idCaso en {{idCasoConsumo}}.
+  CREA UN CASO REAL: cancelarlo al terminar (10 Cancelar caso o bizagi_api.py). Mientras siga
+  abierto la cédula recibe 409 CASE_IN_PROGRESS en Cupo y Consumo.
+  Body del front (5/11, CC 86041270). Con campaña el front agrega informacionCampanas.
+  preguntaDeclaracionAsegurabilidad true = el afiliado declara una condición de salud.
+  Historial QA: 5/11 500 LRM0002 con toda cédula; 9/11 ya crea caso (326207 con 79978859).
+  Expected: 202.
+}

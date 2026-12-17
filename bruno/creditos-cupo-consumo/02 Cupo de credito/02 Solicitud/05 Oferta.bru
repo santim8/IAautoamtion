@@ -1,0 +1,30 @@
+meta {
+  name: 05 Oferta
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{urlExterna}}/loans/loan-offer/external/v1/product/2/request/offer/{{idCasoCupo}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  const o = (res.body && res.body.obtenerOfertaCredito) || {};
+  console.log(JSON.stringify({ montoAprobado: o.montoAprobado, novedad: o.novedad,
+    opciones: (o.opcionesPago || []).map((p) => ({ tipoPago: p.tipoPago, monto: p.monto,
+      idProducto: p.idProducto, nombreProducto: p.nombreProducto, ciclos: p.cicloFacturacion })) }));
+}
+
+docs {
+  Oferta del caso (obtenerOfertaCredito): montoAprobado, cuotaManejo, seguros, fechaVigencia,
+  novedad (creación / aumento / reactivación) y opcionesPago (CUOTA_FIJA / CUOTA_VARIABLE con
+  monto, idProducto, nombreProducto, cicloFacturacion). La consola resume lo que pide offer-config.
+  Antes de que el motor responda da 4xx (el front lo reintenta).
+  Expected: 200.
+}

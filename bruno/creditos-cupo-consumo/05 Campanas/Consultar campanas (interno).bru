@@ -1,0 +1,20 @@
+meta {
+  name: Consultar campanas (interno)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{urlInterna}}/loans/eligibility/internal/v1/campaigns/1/{{cedulaCupo}}
+  body: none
+  auth: none
+}
+
+headers {
+  x-api-key: {{apiKeyInterna}}
+}
+
+docs {
+  Campañas vigentes de la cédula (1 = CC, 2 = CE). Devuelve las de Cupo y Consumo juntas.
+  404 PETB0002 = sin campañas vigentes. Cambiar {{cedulaCupo}} por {{cedulaConsumo}} si hace falta.
+}

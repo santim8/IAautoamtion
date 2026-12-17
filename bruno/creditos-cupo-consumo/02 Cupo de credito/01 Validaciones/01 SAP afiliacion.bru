@@ -1,0 +1,45 @@
+meta {
+  name: 01 SAP afiliacion
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/eligibility/external/v2/affiliation-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaCupo}}"
+    },
+    "grupoProducto": "CUPO"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SAP-AFILIACIONES (externo v2), el que llama el front.
+  - datosAdicionales.tipoAfiliacion (D, I, P, F) es el que va después en request-data.
+  - Género: solo en datosSinProcesar.afiliado.genero (1 mujer, 2 hombre).
+  - tipoTrabajador (ZTRA, ZGRE/ZAPE = pensionado) está en datosSinProcesar.afiliado.afiliacion.
+  Expected: 200.
+}

@@ -1,0 +1,37 @@
+meta {
+  name: 08 Ajustar oferta (offer-adjustment)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/offer-adjustment
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "idCaso": "{{idCasoConsumo}}",
+    "valor": 8000000,
+    "plazo": 48
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Ajuste de valor y plazo en personalizacion-oferta (HU 227147, tarea 227177). Responde
+  ajusteOferta.resultadosAjustes[] (valorConFga, plazo, cuota...). CAMBIA EL CASO.
+  - Intentos limitados (limiteReintentos de Drupal); agotados: 422 LRMGR0023.
+  - Sin caso activo: 404 "Not found active case for request N".
+  - valor null: 400.
+  PR 26402 hacia develop-consumer: puede no estar desplegado en el ambiente.
+  Expected: 200.
+}

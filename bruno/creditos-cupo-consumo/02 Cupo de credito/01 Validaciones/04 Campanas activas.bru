@@ -1,0 +1,21 @@
+meta {
+  name: 04 Campanas activas
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{urlExterna}}/loans/eligibility/external/v1/campaigns/1/{{cedulaCupo}}
+  body: none
+  auth: none
+}
+
+docs {
+  Campañas vigentes de la cédula (las de Cupo y Consumo juntas). El 1 de la ruta es el tipo de
+  documento (1 CC, 2 CE), no el de campaña.
+  - 200 con campanas[]; 404 = sin campañas (el front lo tolera y sigue).
+  - El front toma campanas[0] sin mirar TIPO_CAMPANA y la manda como informacionCampanas en el
+    validate, y codigoCampana (= GESTION_DOCUMENTAL) en request-data.
+  - El back clasifica preaprobado / en firme por CODIGO_CAMPANA (umbral en Param Store), no por
+    GESTION_DOCUMENTAL. Para crear una: 05 Campanas > Crear campana.
+}

@@ -1,0 +1,44 @@
+meta {
+  name: P6 Validate con politicas en false
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlExterna}}/loans/req-mgr/external/v1/product/1/request/validate
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": ""
+    },
+    "canalOrigen": "WEB",
+    "grupoProducto": "CONSUMO",
+    "idProducto": "1",
+    "politicasConsumo": {
+      "preguntaDeclaracionAsegurabilidad": false,
+      "aceptacionDeclaracionAsegurabilidad": false,
+      "aceptacionPoliticas": false
+    }
+  }
+}
+
+assert {
+  res.status: neq 202
+}
+
+docs {
+  HU 225427, hallazgo P6 (medido en DEV): el back solo revisa que los 3 booleanos de
+  politicasConsumo no sean nulos, no que vengan en true.
+  Con el número vacío responde 400 y no crea nada. Para reproducirlo, poner una cédula SIN caso:
+  con 202 se crea un caso real (en DEV no se puede cancelar) y la cédula queda bloqueada (P8).
+  Esperado (HU): rechazo sin crear caso. Si responde 202, P6 sigue y el assert falla.
+}

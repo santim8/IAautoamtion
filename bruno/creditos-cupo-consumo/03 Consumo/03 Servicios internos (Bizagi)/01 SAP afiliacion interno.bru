@@ -1,0 +1,57 @@
+meta {
+  name: 01 SAP afiliacion interno
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{urlInterna}}/loans/eligibility/internal/v1/affiliation-validations
+  body: json
+  auth: none
+}
+
+headers {
+  content-type: application/json
+  x-api-key: {{apiKeyInterna}}
+}
+
+body:json {
+  {
+    "idCaso": "564789",
+    "documento": {
+      "tipo": "{{tipoDoc}}",
+      "numero": "{{cedulaConsumo}}"
+    },
+    "grupoProducto": "CONSUMO",
+    "idProducto": {{idProductoConsumo}}
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // Resumen en la consola: estado y motivo
+  const r = (res.body && res.body.resultadoValidacion) || {};
+  const e = r.datosError || {};
+  console.log(JSON.stringify({ validacion: r.validacion, estado: r.estado,
+    codigo: e.codigoErrorValidacion || null, regla: e.reglaErrorValidacion || null }));
+}
+
+docs {
+  SAP interno de Consumo: aplica todas las reglas (titularidad, vigencia, género 72, edad,
+  antigüedad, aporte, empresa e ingresos). Sin idCaso: 400 PETB0002.
+  Sin grupoProducto la respuesta cambia (41336668 da OK y 79212416 da aporte).
+  
+  Cédula por código en QA (17/11, idProducto 1):
+  - AFFILIATE_STATUS 937774
+  - INVALID_USER: no vigente 1023876310, beneficiario 29125192
+  - AGE_OUT_OF_RANGE 19246507
+  - REQUIRED_WORK_TIME_DEP 41336668, REQUIRED_WORK_TIME_IND 79212416,
+    REQUIRED_WORK_TIME_RETIRED 1144154258
+  - Aporte 4 % 79152092; aporte 2 % independiente 1032359749, pensionado 19431979
+  - INVALID_REQUIREMENTS_SALARY_DEP 1069734918, INVALID_REQUIREMENTS_SALARY_IND 52152956
+  - Mujeres (72): hombre 79885456 da INVALID_GENDER_REQUIREMENT_WOMEN
+  Expected: 200.
+}
