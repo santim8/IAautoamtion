@@ -13,8 +13,10 @@ para eso). La ultima columna dice APTA o por que no.
 Antes de las cedulas revisa el servicio de tasas de Apigee que consulta Bizagi en
 "Tasas por Empleador": si no da 200, avisa que los casos de Consumo se van a caer.
 
-En Consumo, ASCARD no descarta (el front de QA no lo llama desde el 10/11) y
-"Afiliado con cupo activo" no impide Consumo.
+En Consumo, ASCARD también descarta: el 3/12 el front de QA ya lo llama y, con
+INVALID_REQUIREMENTS "Afiliado con cupo activo" (tarjeta en estado restringido,
+la letra va en la descripción), corta en validaciones con "¡Lo sentimos! No podemos
+continuar" (E2E de 52970147). Bizagi, en cambio, deja pasar esos casos.
 """
 import argparse
 import json
@@ -73,7 +75,7 @@ def revisar(bz, tipo, numero, producto, detalle=None):
             except (TypeError, ValueError):
                 detalle["novedad"] = None
         partes.append("%s=%s%s%s" % (nombre, estado, extra, " (%s)" % motivo if motivo else ""))
-        if estado != "OK" and not (nombre == "ASCARD" and producto == "consumo"):
+        if estado != "OK":
             motivos.append("%s %s" % (nombre, motivo or estado))
 
     estado, motivo, res = resultado(*va._curl(

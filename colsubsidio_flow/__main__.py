@@ -17,6 +17,8 @@
   python -m colsubsidio_flow e2e --escenario originacion|preaprobado|en-firme|aumento|reactivacion|todos
                                 [--documento CC:123] [--rapido] [--headless] [--dejar-caso]
                                 (Cupo en QA por escenario: ver escenarios_cupo.py)
+  python -m colsubsidio_flow smoke [--solo LI,MU,CDC,CUPO] [--en-vivo] [--prevalidar]
+                                (QA: los 3 de Consumo y Cupo, uno por flujo; ver smoke.py)
   python -m colsubsidio_flow mock-e2e [--documento CC:123]   (Cupo normal sin novedad)
                                      [--mock-monto 5000000]
   python -m colsubsidio_flow mock-e2e-consumo [--documento CC:123]
@@ -159,7 +161,8 @@ def cmd_correr(args):
                 "mock_monto": args.mock_monto, "mock_limites": args.mock_limites,
                 "escenarios": args.escenarios,
                 "escenario": args.escenario, "dejar_caso": args.dejar_caso,
-                "ajustar": args.ajustar}
+                "ajustar": args.ajustar, "salario": args.salario, "principal": args.principal, "adicional": args.adicional, "valor": args.valor,
+                "plazo": args.plazo}
     necesita_clave = getattr(modulo, "necesita_clave", lambda _o: True)
     if not args.hasta_login and necesita_clave(opciones):
         pedir_claves(usuarios, args.clave)
@@ -211,6 +214,9 @@ def main(argv=None):
     if argv[:1] == ["diagnostico"]:
         from . import diagnostico           # solo API, sin navegador
         return diagnostico.main(argv[1:])
+    if argv[:1] == ["smoke"]:
+        from . import smoke                 # los 3 de Consumo y Cupo en QA, sobre el e2e
+        return smoke.main(argv[1:])
     if argv[:1] == ["request-data-bizagi"]:
         from . import request_data_bizagi   # solo API: body de request-data vs caso de Bizagi
         return request_data_bizagi.main(argv[1:])
@@ -324,6 +330,13 @@ def main(argv=None):
         p.add_argument("--ajustar", metavar="VALOR:PLAZO",
                        help="e2e de Consumo: en la oferta abre 'Ajustar valor y plazo', pide ese "
                             "valor y plazo (p. ej. 2500000:36) y sigue con la oferta ajustada")
+        p.add_argument("--principal", metavar="ACTIVIDAD/ORIGEN",
+                       help="e2e: actividad principal (independiente/facultativo), con el texto de la pantalla")
+        p.add_argument("--adicional", metavar="ACTIVIDAD/ORIGEN",
+                       help="e2e: responde Si a ingresos adicionales y elige esa actividad y origen")
+        p.add_argument("--salario", type=int, help="e2e de Consumo: salario en informacion-personal")
+        p.add_argument("--valor", type=int, help="e2e de Consumo: valor solicitado en el simulador")
+        p.add_argument("--plazo", type=int, help="e2e de Consumo: plazo en el simulador")
 
     args = ap.parse_args(argv)
     if args.comando == "tests":

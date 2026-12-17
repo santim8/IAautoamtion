@@ -131,8 +131,15 @@ CAMPOS = [
     (r"celular|tel[eé]fono|m[oó]vil|n[uú]mero", "celular"),
     # Simulador de Consumo (13/11): 24 meses cabe en LI/CC (6-72) y Mujeres (6-36)
     (r"plazo|meses|cuotas", "plazo"),
-    (r"ingreso|salario|valor|monto|\$", "ingreso"),
+    (r"ingreso|salario", "ingreso"),
+    (r"valor|monto|\$", "valor"),
 ]
+# --salario / --valor / --plazo del CLI (rechazo del motor por capacidad, 3/12)
+DATOS = {}
+# --principal / --adicional "Actividad/Origen" del CLI, con el texto que ve el
+# usuario: que elegir en las listas de ingresos (17/12). Con "adicional" se
+# responde Si a los ingresos adicionales.
+INGRESOS = {}
 # Simulador de informacion-personal de Consumo: con valor y plazo puestos se
 # pulsa antes de Continuar (llama quota-simulation y pinta la cuota).
 CALCULAR = re.compile(r"^\s*Calcular cr[eé]dito\s*$", re.I)
@@ -145,7 +152,7 @@ NUNCA = re.compile(r"Abandonar|Volver|Ajustar|Salir|Cancelar", re.I)
 ESPERA_PANTALLA_S = 120     # el motor de decision tarda en dejar la oferta
 ESPERA_MOTOR_S = 300        # en CERT responde en segundos; en dev puede no responder
 REVISANDO = re.compile(r"Cargando|Estamos revisando", re.I)
-MAX_CLICS = 5
+MAX_CLICS = 8   # Compra de Cartera pide 5 en informacion-personal y el 5.o lleva al motor (3/12)
 # Bizagi a veces tarda >1 min en mandar REQUEST_DATA (29/11): E2E_DESHABILITADO_S=150 para esperar mas
 DESHABILITADO_S = int(os.environ.get("E2E_DESHABILITADO_S", "15"))
 RECARGAS = 2                # ante "¡Lo sentimos!" despues de politicas el QA recarga
@@ -438,6 +445,11 @@ def cerrar_modal_campana(driver, obs, estado, pantalla):
     texto = modal.last.inner_text()
     estado["modal_campana"] = texto
     log.info("Modal de campaña: %s" % corto(texto, 400))
+    try:  # evidencia visual del modal antes de cerrarlo
+        driver.page.screenshot(path=os.path.join(obs.dir, "modal_campana.png"))
+        log.info("Captura del modal: %s" % os.path.join(obs.dir, "modal_campana.png"))
+    except Exception as e:  # noqa: BLE001
+        log.info("No se pudo capturar el modal: %s" % e)
     monto = monto_campana(obs)
     if monto:
         cifras = re.sub(r"\D", "", texto)
@@ -485,7 +497,9 @@ def boton_avanzar(page):
 def dato_para(etiqueta, usuario):
     """El dato para ese campo, "" si es opcional o None si no se sabe."""
     valores = {"celular": "3001234567", "correo": "test%s@example.com" % usuario.numero[-4:],
-               "ingreso": "3000000", "plazo": "24", "opcional": "", "4digitos": "1234"}
+               "ingreso": "3000000", "valor": "3000000", "plazo": "24", "opcional": "",
+               "4digitos": "1234"}
+    valores.update({k: str(v) for k, v in DATOS.items() if v})
     for patron, clave in CAMPOS:
         if re.search(patron, etiqueta, re.I):
             return valores[clave]
@@ -531,7 +545,8 @@ def llenar_campos(page, usuario):
 
 
 def responder_no(page):
-    """Preguntas Si/No sin respuesta (las PEP de datos adicionales): 'No'."""
+    """Preguntas Si/No sin respuesta (las PEP de datos adicionales): 'No'; los
+    ingresos adicionales, 'Si' cuando se pidio --adicional."""
     hechas = []
     nombres = page.locator("button[data-name]").evaluate_all(
         "els => [...new Set(els.filter(b => b.offsetWidth || b.offsetHeight)"
@@ -540,6 +555,12 @@ def responder_no(page):
         grupo = page.locator("button[data-name=%s]" % json.dumps(nombre))
         if grupo.evaluate_all("els => els.some(b => b.classList.contains('selected'))"):
             continue
+        if INGRESOS.get("adicional") and re.search(r"ingresos_adicionales", nombre):
+            si = grupo.filter(has_text=re.compile(r"^\s*S[ií]\s*$"))
+            if si.count():
+                si.first.click()
+                log.info("'Si' en %s" % nombre)
+                continue
         no = grupo.filter(has_text=re.compile(r"^\s*No\s*$"))
         if no.count():
             no.first.click()
@@ -568,7 +589,28 @@ def elegir_radios(page):
     return elegidos
 
 
-def elegir_listas(page, vistas=None):
+def opcion_de_ingresos(page, lista, etiqueta):
+    """(rotulo para el inventario, opcion pedida o None). Los dos 'Origen
+    especifico del ingreso' se llaman igual: el adicional es el que va despues
+    de 'Tipo de actividad'."""
+    if not INGRESOS:
+        return etiqueta, None
+    principal, adicional = (INGRESOS.get(k) or (None, None) for k in ("principal", "adicional"))
+    if re.search(r"Actividad principal", etiqueta, re.I):
+        return etiqueta, principal[0]
+    if re.search(r"Tipo de actividad", etiqueta, re.I):
+        return etiqueta, adicional[0]
+    if re.search(r"Origen espec", etiqueta, re.I):
+        es_adicional = lista.evaluate(
+            "(e, js) => { const f = eval(js); const l = [...document.querySelectorAll('[role=combobox]')];"
+            " return l.slice(0, l.indexOf(e)).some(x => /Tipo de actividad/i.test(f(x))); }",
+            JS_ETIQUETA_CAMPO)
+        return (etiqueta + (" (adicional)" if es_adicional else " (principal)"),
+                (adicional if es_adicional else principal)[1])
+    return etiqueta, None
+
+
+def elegir_listas(page, vistas=None, carpeta=None):
     """Selects de MUI sin elegir (canal preferido de informacion-personal):
     la primera opcion que no sea el placeholder (que tambien viene como opcion).
     En vistas deja {etiqueta: opciones} para el inventario."""
@@ -577,7 +619,9 @@ def elegir_listas(page, vistas=None):
         try:
             if not lista.is_visible() or not re.search(r"Selecciona", lista.inner_text()):
                 continue
-            etiqueta = lista.evaluate(JS_ETIQUETA_CAMPO)
+            etiqueta, pedida = opcion_de_ingresos(page, lista, lista.evaluate(JS_ETIQUETA_CAMPO))
+            if pedida and "%s=SIN %s" % (etiqueta, pedida) in (vistas or {}):
+                continue                # ya se vio que no la trae
             lista.click(timeout=5000)
             if vistas is not None:
                 page.locator("[role=option]").first.wait_for(timeout=5000)
@@ -585,6 +629,23 @@ def elegir_listas(page, vistas=None):
                                     for t in page.locator("[role=option]").all_inner_texts()]
             opcion = page.locator("[role=option]:not([aria-disabled=true])").filter(
                 has_not_text=re.compile(r"Selecciona")).first
+            if pedida:
+                if carpeta:
+                    page.wait_for_timeout(400)
+                    page.screenshot(path=os.path.join(carpeta, "lista_%s.png" % re.sub(
+                        r"\W+", "_", etiqueta.lower()).strip("_")))
+                opcion = page.locator("[role=option]").filter(
+                    has_text=re.compile(r"^[\s\u200b]*%s[\s\u200b]*$" % re.escape(pedida), re.I)).first
+                try:
+                    opcion.wait_for(timeout=5000)
+                except Exception:
+                    log.fail("La lista '%s' no ofrece '%s': %s" % (
+                        etiqueta, pedida, [t.replace("\u200b", "").strip() for t in
+                                           page.locator("[role=option]").all_inner_texts()]))
+                    if vistas is not None:
+                        vistas["%s=SIN %s" % (etiqueta, pedida)] = []
+                    page.keyboard.press("Escape")
+                    continue
             opcion.wait_for(timeout=5000)
             texto = opcion.inner_text().replace("​", "").strip()
             opcion.click(timeout=5000)
@@ -691,7 +752,10 @@ def calcular_credito(driver, obs, estado):
     return True
 
 
-AJUSTAR = re.compile(r"Ajustar valor y plazo", re.I)
+# Libre Inversion y Mujeres: "Ajustar valor y plazo"; Compra de Cartera (HU 231935):
+# solo "Ajustar plazo" (el valor no se toca y el plazo solo sube)
+AJUSTAR = re.compile(r"Ajustar (valor y )?plazo", re.I)
+SOLO_PLAZO = re.compile(r"^\s*Ajustar plazo\s*$", re.I)
 ESPERA_AJUSTE_S = 60
 # nombres de los campos del modal (OfferAdjustmentFieldsNames del front, develop 1/12)
 CAMPO_VALOR, CAMPO_PLAZO = "valor_aprobado", "plazo"
@@ -712,6 +776,9 @@ def ajustar_oferta(driver, obs, opciones, estado):
         return False
     estado["ajuste_hecho"] = True
     valor, plazo = (int(x) for x in pedido.split(":"))
+    solo_plazo = bool(SOLO_PLAZO.search(enlace.first.inner_text() or ""))
+    if solo_plazo:
+        log.info("Compra de Cartera: el modal solo ajusta el plazo; se ignora el valor %s" % valor)
     log.seccion("ajuste de oferta")
     log.info("Oferta antes del ajuste: %s" % corto(hp.texto_pantalla(driver), 400))
     respuestas = []
@@ -738,9 +805,9 @@ def ajustar_oferta(driver, obs, opciones, estado):
         # en QA (1/12) los inputs no llevan el name de develop: se busca por name,
         # luego por etiqueta y si no por orden (valor primero, plazo despues)
         visibles = dialogo.locator("input:visible")
-        for i, (nombre, etiqueta, dato) in enumerate((
-                (CAMPO_VALOR, re.compile(r"Valor aprobado", re.I), valor),
-                (CAMPO_PLAZO, re.compile(r"Plazo", re.I), plazo))):
+        campos = ((CAMPO_VALOR, re.compile(r"Valor aprobado", re.I), valor),
+                  (CAMPO_PLAZO, re.compile(r"Plazo", re.I), plazo))
+        for i, (nombre, etiqueta, dato) in enumerate(campos[1:] if solo_plazo else campos):
             campo = dialogo.locator("input[name='%s']" % nombre)
             if not campo.count():
                 campo = dialogo.get_by_label(etiqueta)
@@ -765,6 +832,20 @@ def ajustar_oferta(driver, obs, opciones, estado):
             return True
         log.info("Clic en '%s' (valor %s, plazo %s)" % (enviar.inner_text().strip(), valor, plazo))
         enviar.click()
+        if solo_plazo:
+            # Compra de Cartera: el modal solo cambia el plazo en pantalla; el front llama
+            # offer-adjustment al pulsar "Continuar" en "Creditos incluidos" (usePortfolioAdjustment)
+            fin = time.time() + 15
+            while time.time() < fin and page.locator("[role=dialog]:visible").count():
+                hp.esperar(driver, obs, 1)
+            log.info("Pantalla tras el modal: %s" % corto(hp.texto_pantalla(driver), 300))
+            continuar = page.get_by_role("button", name=re.compile(r"^\s*Continuar\s*$", re.I))
+            if continuar.count() and continuar.first.is_enabled():
+                log.info("Clic en 'Continuar' (el front envia el ajuste de plazo)")
+                continuar.first.click()
+            else:
+                log.fail("Tras ajustar el plazo, 'Continuar' no esta disponible")
+                return True
         fin = time.time() + ESPERA_AJUSTE_S
         while time.time() < fin and not respuestas:
             hp.esperar(driver, obs, 1)
@@ -785,8 +866,12 @@ def ajustar_oferta(driver, obs, opciones, estado):
         hp.esperar(driver, obs, 2)
         texto = hp.texto_pantalla(driver)
         log.info("Oferta despues del ajuste: %s" % corto(texto, 500))
+        try:
+            page.screenshot(path=os.path.join(obs.dir, "oferta_ajustada.png"), full_page=True)
+        except Exception as e:
+            log.warning("No se pudo guardar oferta_ajustada.png: %s" % e)
         cifra = "{:,}".format(valor).replace(",", ".")
-        check(cifra in texto or "{:,}".format(valor).replace(",", "'") in texto
+        check(solo_plazo or cifra in texto or "{:,}".format(valor).replace(",", "'") in texto
               or "%s'%s" % (cifra.split(".")[0], ".".join(cifra.split(".")[1:])) in texto,
               "La oferta muestra el valor ajustado (%s)" % cifra, "")
         check(re.search(r"\b%d meses\b" % plazo, texto) is not None,
@@ -840,7 +925,7 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
         if pantalla == "personalizacion-oferta" and ajustar_oferta(driver, obs, opciones, estado):
             continue
         llenos, sin_dato = llenar_campos(page, usuario)
-        llenos += elegir_listas(page, estado.setdefault("listas", {}))
+        llenos += elegir_listas(page, estado.setdefault("listas", {}), obs.dir if INGRESOS else None)
         respondidas = responder_no(page)
         radios = elegir_radios(page)
         casillas = marcar_casillas(page)
@@ -870,6 +955,8 @@ def completar(driver, obs, usuario, opciones, pantalla, estado):
             continue
         deshabilitado = None
         antes = hp.texto_pantalla(driver)
+        if INGRESOS and pantalla == "informacion-personal":
+            page.screenshot(path=os.path.join(obs.dir, "ingresos_%d.png" % clics), full_page=True)
         log.info("Clic en '%s'" % texto)
         boton.click()
         clics += 1
@@ -1441,6 +1528,13 @@ def recorrer(driver, obs, usuario, opciones, estado):
             estado["cumplido"] = check(True, "Llega a %s" % objetivo)
             if pantalla == "personalizacion-oferta":
                 esperar_motor(driver, obs)
+                # con --ajustar el ajuste se hace aqui y la corrida se detiene en la
+                # oferta ya ajustada, sin "Aceptar credito" (no llama offer-config)
+                if opciones.get("ajustar"):
+                    fin_espera = time.time() + (opciones.get("espera") or ESPERA_PANTALLA_S)
+                    while (time.time() < fin_espera and not estado.get("ajuste_hecho")
+                           and not ajustar_oferta(driver, obs, opciones, estado)):
+                        hp.esperar(driver, obs, 1)
             anotar_pantalla(driver, estado, pantalla)
             return
         if pantalla == "politicas":
@@ -1712,6 +1806,11 @@ def run(driver, usuario, opciones):
     if opciones["escenario"] == "todos":
         opciones["escenario"] = None
     estado = {"camino": [], "cumplido": False, "revisados": set(), "opciones": opciones}
+    DATOS.clear()
+    INGRESOS.update({k: tuple(opciones[k].split("/", 1)) for k in ("principal", "adicional")
+                     if opciones.get(k)})
+    DATOS.update(ingreso=opciones.get("salario"), valor=opciones.get("valor"),
+                 plazo=opciones.get("plazo"))
     capturado = {}
 
     def pasos(obs):

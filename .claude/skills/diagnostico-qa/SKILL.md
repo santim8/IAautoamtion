@@ -61,7 +61,7 @@ PYTHONIOENCODING=utf-8 PYTHONUTF8=1 python bizagi_diagrama.py 332265 --bloqueo "
 
 - **Ambiente:** "QA" es el front dev.colsubsidio.com con el back `platform-test-external`, que es lo que usa el comando.
 - **Casos:** se cancelan solo los que crea el comando. Un caso abierto ajeno se reporta y no se cancela sin el OK explícito del usuario. Usa `--dejar-caso` solo si lo piden.
-- **Respuesta al usuario:** veredicto por cédula, la actividad de Bizagi donde se quedó y la respuesta de request-data si la pidieron. Da siempre la **ruta absoluta completa** del `resumen.md` que imprime el comando, en `evidences\diagnostico_<producto>_<fecha>\`.
+- **Respuesta al usuario:** veredicto por cédula, la actividad de Bizagi donde se quedó y la respuesta de request-data si la pidieron. Da siempre la **ruta absoluta completa** del `resumen.md` que imprime el comando, en `evidences\diagnostico_<producto>_<fecha>\`. En Consumo la carpeta es `diagnostico_consumo-<slug>_<fecha>\`; si dos corridas terminan en el mismo segundo, la segunda lleva `_2`.
 - **Usuario de prueba:**
   - Para elegir la cédula, usa la skill `usuarios`. No inventes cédulas.
   - Si el usuario no da NIT para Consumo, corre sin `--nit`: el NIT sale del check cuando llega a REQUEST_DATA.

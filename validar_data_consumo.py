@@ -77,8 +77,10 @@ def esperado(producto, perfil):
         exp["ingreso"] = (1, 1.5)
     if "preaprobada" in p:
         exp["campana"] = "1"
-    elif "oferta en firme" in p:
+    elif "en firme" in p:
         exp["campana"] = "2"
+    if re.search(r"libranza s\b", p):
+        exp["campana_libranza"] = "S"
     if "convenio" in p:
         exp["convenio"] = True
     if "empresa registrada en sap" in p:
@@ -292,6 +294,9 @@ def cruzar(fila, r):
                 ok.append("campaña Consumo %s (vigencia %s, NIT %s, libranza %s)" % (
                     "preaprobada" if c["gestion"] == "1" else "oferta en firme", c["vigencia"] or "?",
                     c["nit"] or "sin NIT", c["libranza"] or "?"))
+                if exp.get("campana_libranza") and c["libranza"].upper() != exp["campana_libranza"]:
+                    falla.append("la campaña trae libranza %s, se pidió libranza %s" % (
+                        c["libranza"] or "vacío", exp["campana_libranza"]))
             elif consumo:
                 falla.append("su campaña de Consumo es %s, se pidió %s" % (
                     "/".join("GD %s" % c["gestion"] for c in consumo),

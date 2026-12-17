@@ -92,8 +92,9 @@ class Diagnostico:
     def __init__(self, producto, tipo, numero, nit=None, slug="libre-inversion",
                  espera=300, intervalo=20, dejar_caso=False, monto=3000000, plazo=24,
                  auth=None, log=print, hasta="request-data", campana=False,
-                 condicion_medica=False):
+                 condicion_medica=False, salario=None):
         self.hasta = hasta
+        self.salario = salario      # None: 3.000.000 (+3.000.000 de otros ingresos si es D)
         self.campana, self.condicion_medica = campana, condicion_medica
         self.campana_enviada = None
         self.producto, self.tipo, self.numero, self.nit = producto, tipo, numero, nit
@@ -260,6 +261,24 @@ class Diagnostico:
         self.log("quota-simulation -> %s %s" % (st, _texto(cu, 200)))
         return st, cu
 
+    def _obligaciones_compra_cartera(self):
+        """Dos obligaciones que suman self.monto, con el NIT (identificacionEmpresa) de
+        entidades del servicio debt-consolidation-entities, como las arma el front."""
+        from colsubsidio_flow import request_data_bizagi as rb   # importa este modulo
+        st, lista = rb.entidades_compra_cartera(self.auth)
+        self.log("debt-consolidation-entities/obligations -> %s (%d entidades)" % (st, len(lista)))
+        nits = [e["identificacionEmpresa"] for e in lista
+                if e["nombreEmpresa"] in ("BANCOLOMBIA SA", "BANCO DAVIVIENDA SA")]
+        nits = (nits + [e["identificacionEmpresa"] for e in lista])[:2] if lista \
+            else ["890903938", "860034313"]
+        primera = self.monto * 2 // 3
+        return [{"identificacionEntidad": nits[0], "saldoActualCredito": primera,
+                 "ultimosDigitosObligacion": "1234", "esCreditoLibranza": False,
+                 "motivoInicialCredito": "vivienda"},
+                {"identificacionEntidad": nits[-1], "saldoActualCredito": self.monto - primera,
+                 "ultimosDigitosObligacion": "0987", "esCreditoLibranza": False,
+                 "motivoInicialCredito": "educacion"}]
+
     def request_data(self):
         afil = self._afiliacion()
         contacto = {"correo": "test%s@example.com" % self.numero[-4:], "telefono": "3001234567"}
@@ -269,14 +288,23 @@ class Diagnostico:
             # (P, I y F dan LRMGR0019/0005/0020 "Campo no aceptable").
             # I y F exigen actividad y origen del ingreso principal (INDEPENDENT_ACTIVITY_FIELDS;
             # sin ellos F da 500 LRM0001 "Campo obligatorio cuando affiliationType es F: ").
-            financieros = {"salario": "3000000", "preguntaIngresosAdicionales": False}
-            if afil == "D":
+            financieros = {"salario": str(self.salario or 3000000),
+                           "preguntaIngresosAdicionales": False}
+            if afil == "D" and not self.salario:
                 financieros["otrosIngresosLaborales"] = "3000000"
             elif afil in ("I", "F"):
                 financieros["actividadPrincipalIndependiente"] = "rentas_capital"
                 financieros["origenEspecificoIndependiente"] = "arriendo_inmuebles"
-            consumo = {"destinoCredito": "vivienda", "valorSolicitado": self.monto,
-                       "plazoSolicitado": self.plazo, "aceptacionPreCalculo": True}
+            if self.slug == "compra-de-cartera":
+                # Como el front: sin destinoCredito (desde el 3/12 el back responde 400
+                # LRMGR0001 "destinoCredito no debe enviarse cuando idProducto es 2") y con
+                # las obligaciones a comprar, que suman el valor solicitado.
+                consumo = {"valorSolicitado": self.monto, "plazoSolicitado": self.plazo,
+                           "aceptacionPreCalculo": True,
+                           "obligaciones": self._obligaciones_compra_cartera()}
+            else:
+                consumo = {"destinoCredito": "vivienda", "valorSolicitado": self.monto,
+                           "plazoSolicitado": self.plazo, "aceptacionPreCalculo": True}
             if self._empresa():
                 consumo = dict({"empresa": self._empresa()}, **consumo)
             body = {"idCaso": self.caso, "idProducto": ID_PRODUCTO.get(self.slug, "1"),
@@ -580,6 +608,8 @@ def main(argv=None):
     ap.add_argument("--intervalo", type=int, default=20, help="segundos entre checks")
     ap.add_argument("--monto", type=int, default=3000000)
     ap.add_argument("--plazo", type=int, default=24)
+    ap.add_argument("--salario", type=int, help="Consumo: salario real (sin otros ingresos); "
+                    "con --monto alto sirve para el rechazo del motor por capacidad")
     ap.add_argument("--dejar-caso", action="store_true", help="no cancelar el caso creado")
     ap.add_argument("--hasta", choices=("request-data", "oferta"), default="request-data",
                     help="oferta: despues de request-data arranca el motor "
@@ -612,7 +642,8 @@ def main(argv=None):
     diags = [Diagnostico(args.producto, t, n, nit=nit, slug=args.slug, espera=espera,
                          intervalo=args.intervalo, dejar_caso=args.dejar_caso,
                          monto=args.monto, plazo=args.plazo, auth=auth, hasta=args.hasta,
-                         campana=args.campana, condicion_medica=args.condicion_medica)
+                         campana=args.campana, condicion_medica=args.condicion_medica,
+                         salario=args.salario)
              for (t, n), nit in trabajos]
     print("Diagnostico de %s en QA: %d cedula(s), espera %ss" % (args.producto, len(diags), espera))
     bizagi()     # abre la sesion antes de los hilos
@@ -637,8 +668,15 @@ def main(argv=None):
                 d.veredicto = d.veredicto or "INTERRUMPIDO"
                 d.cancelar()
 
-    carpeta = os.path.join(RAIZ, "evidences", "diagnostico_%s_%s" % (
-        args.producto, datetime.now().strftime("%Y-%m-%d_%H%M%S")))
+    # Con el slug en el nombre y un sufijo si ya existe: dos corridas en paralelo que
+    # terminan en el mismo segundo se pisaban el resumen.md (2/12 y 3/12).
+    producto = "%s-%s" % (args.producto, args.slug) if args.producto == "consumo" else args.producto
+    base = os.path.join(RAIZ, "evidences", "diagnostico_%s_%s" % (
+        producto, datetime.now().strftime("%Y-%m-%d_%H%M%S")))
+    carpeta, n = base, 2
+    while os.path.exists(carpeta):
+        carpeta, n = "%s_%d" % (base, n), n + 1
+    os.makedirs(carpeta)
     ruta = escribir_reporte(args.producto, diags, carpeta)
     print("\n=== Diagnostico de %s" % args.producto)
     for d in diags:

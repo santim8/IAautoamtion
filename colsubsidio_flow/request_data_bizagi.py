@@ -246,7 +246,7 @@ def informativos(despues):
 
 # --- escenario: crear caso, mandar request-data y comparar -------------------
 
-def body_escenario(escenario, diag, sello):
+def body_escenario(escenario, diag, sello, financieros_de=None):
     da = (diag.check or {}).get("datosAdicionales") or {}
     afil = da.get("tipoAfiliacion") or "D"
     contacto = {"correo": "rd.%s.%s@example.com" % (escenario[:3], sello),
@@ -261,6 +261,8 @@ def body_escenario(escenario, diag, sello):
                        "otrosIngresosLaborales": "1234567", "ingresosAdicionales": "765432",
                        "actividadPrincipalAdicionales": "servicios_independientes",
                        "origenEspecificoAdicionales": "negocio_local_comercial"}
+    if financieros_de:                 # regresion_ingresos: otros valores de las listas
+        financieros = financieros_de(afil)
     body = {"idCaso": diag.caso, "documento": {"tipo": diag.tipo, "numero": diag.numero},
             "tipoAfiliacion": afil, "datosPersona": {"contacto": contacto,
                                                      "datosFinancieros": financieros}}
@@ -271,12 +273,13 @@ def body_escenario(escenario, diag, sello):
     body["idProducto"] = ID_SUBPRODUCTO[escenario]
     consumo = {"empresa": diag._empresa()} if afil == "D" else {}
     if escenario == "compra-de-cartera":
-        # ids reales del servicio de entidades (el front usa los mismos; "9" o
-        # "7" son del mock del front y Bizagi los rechaza: request-data 500)
+        # El front manda el NIT de la entidad (identificacionEmpresa del servicio de
+        # entidades), no su "id" (UUID): con el UUID request-data da 500 LRM0002 (3/12)
         st, lista = entidades_compra_cartera(diag.auth)
         diag.log("debt-consolidation-entities/obligations -> %s (%d entidades)" % (st, len(lista)))
-        ids = [e["id"] for e in lista if e["nombreEmpresa"] in ("BANCOLOMBIA SA", "BANCO DAVIVIENDA SA")]
-        ids = (ids + [e["id"] for e in lista])[:2] if lista else ["9", "7"]
+        ids = [e["identificacionEmpresa"] for e in lista
+               if e["nombreEmpresa"] in ("BANCOLOMBIA SA", "BANCO DAVIVIENDA SA")]
+        ids = (ids + [e["identificacionEmpresa"] for e in lista])[:2] if lista else ["890903938", "860034313"]
         obligaciones = [
             {"identificacionEntidad": ids[0], "saldoActualCredito": 3500000,
              "ultimosDigitosObligacion": "1234", "esCreditoLibranza": True,
@@ -297,7 +300,7 @@ def body_escenario(escenario, diag, sello):
     return body
 
 
-NOMBRES_ENTIDAD = {}   # id -> nombreEmpresa, del servicio de entidades
+NOMBRES_ENTIDAD = {}   # id o NIT -> nombreEmpresa, del servicio de entidades
 
 
 def entidades_compra_cartera(auth):
@@ -322,7 +325,7 @@ def entidades_compra_cartera(auth):
     except ValueError:
         lista = []
     for e in lista:
-        NOMBRES_ENTIDAD[e["id"]] = e["nombreEmpresa"]
+        NOMBRES_ENTIDAD[e["id"]] = NOMBRES_ENTIDAD[e["identificacionEmpresa"]] = e["nombreEmpresa"]
     return st, lista
 
 
@@ -353,7 +356,7 @@ def esperar_request_data(d, id_producto, espera=300, intervalo=15):
     return False
 
 
-def correr_escenario(escenario, tipo, numero, dejar_caso=False, log=print):
+def correr_escenario(escenario, tipo, numero, dejar_caso=False, log=print, financieros_de=None):
     producto = "cupo" if escenario == "cupo" else "consumo"
     d = Diagnostico(producto, tipo, numero, slug=escenario, dejar_caso=True, log=log)
     res = {"escenario": escenario, "documento": d.documento, "caso": None}
@@ -388,7 +391,7 @@ def correr_escenario(escenario, tipo, numero, dejar_caso=False, log=print):
             res["detalle"] = "check %s; Bizagi: %s" % (
                 (d.check or {}).get("pasoPendiente") or "404", d.actividad_trabada())
             return res
-        body = body_escenario(escenario, d, time.strftime("%H%M%S"))
+        body = body_escenario(escenario, d, time.strftime("%H%M%S"), financieros_de)
         xs = xpaths_para(body)
         antes = leer(d.caso, xs)
         d.log("Bizagi antes de request-data: leido (%d campos)" % len(antes))
