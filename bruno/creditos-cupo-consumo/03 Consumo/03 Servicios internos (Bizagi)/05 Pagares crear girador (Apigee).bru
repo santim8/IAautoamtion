@@ -1,0 +1,104 @@
+meta {
+  name: 05 Pagares crear girador (Apigee)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{apigeeUrl}}/api/v1/credito/pagares/giradores
+  body: json
+  auth: none
+}
+
+headers {
+  accept: application/json
+  content-type: application/json
+  authorization: Bearer {{apigeeToken}}
+}
+
+body:json {
+  [
+    {
+      "grupoPersona": [
+        {
+          "direccion": {
+            "direccionCompleta": "CL 1 2 3"
+          }
+        }
+      ],
+      "informacionPersonal": {
+        "celular": "3001234567",
+        "clase": "1",
+        "correoElectronico": "test@example.com",
+        "documento": {
+          "numero": "{{cedulaConsumo}}",
+          "tipo": "1"
+        },
+        "emisor": {
+          "documento": {
+            "numero": "8600073361"
+          }
+        }
+      },
+      "personaNatural": {
+        "direccion": {
+          "ciudad": {
+            "codigo": "150"
+          },
+          "departamento": {
+            "codigo": "13"
+          },
+          "pais": {
+            "codigo": "14"
+          }
+        },
+        "documento": {
+          "expedicion": {
+            "direccion": {
+              "ciudad": {
+                "codigo": "150"
+              },
+              "departamento": {
+                "codigo": "13"
+              },
+              "pais": {
+                "codigo": "14"
+              }
+            },
+            "fecha": "2010-01-15"
+          }
+        },
+        "fechaNacimiento": "1990-01-15",
+        "nacionalidad": "14",
+        "nombre": {
+          "primerApellido": "APELLIDO",
+          "primero": "NOMBRE",
+          "segundoApellido": "APELLIDO"
+        }
+      }
+    }
+  ]
+}
+
+assert {
+  res.status: eq 200
+  res.body.resultado[0].exitoso: eq true
+}
+
+docs {
+  Crear el girador del pagaré en Apigee (pagarés/giradores). Lo usa Bizagi en Formalización antes de crear
+  y firmar el pagaré. El body es una lista: un objeto por girador. emisor = NIT de Colsubsidio que emite.
+  El token de Apigee lo pone collection.bru en {{apigeeToken}}.
+
+  OJO: es un POST que CREA el girador (no solo consulta). Poner los datos de la cédula antes de mandarlo (los del body son ficticios).
+
+  Caso compartido por el equipo (3/12, QA): HTTP 200 pero falla el negocio:
+    resultado[0] = SDL.SE.0098 "Se presentaron errores al crear el(los) girador(es). Número de giradores
+    fallidos:1", exitoso: false
+    obtenerGiradores[0].mensajeRespuesta = "El pais, departamento y ciudad de domicilio de la persona natural
+    deben estar dentro de los datos paramétricos."
+  Se mandó país 14, departamento 13, ciudad 150. Sin verificar: qué códigos acepta la paramétrica (¿DANE?).
+  En la respuesta fechaNacimiento y documento.expedicion.fecha vuelven "null" aunque se mandaron
+  (aaaa-mm-dd): puede que esperen otro formato de fecha.
+  Expected: resultado[0].exitoso = true.
+}
